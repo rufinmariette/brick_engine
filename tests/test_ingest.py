@@ -1,11 +1,14 @@
-"""Tests de lego_engine.ingest. Les assertions sont à écrire ; les tests restent skip tant que ce n'est pas fait."""
+"""Tests de lego_engine.ingest."""
 
+import gzip
+import io
 from pathlib import Path
 
 import duckdb
 import pytest
 
-from lego_engine.ingest import check_orphans, ingest, load_csv
+from lego_engine.ingest import BASE_URL, SCHEMAS, download, ingest, load_csv
+
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -19,34 +22,72 @@ def con():
 
 def test_load_csv_creates_table_with_expected_columns(con):
     """La table parts a exactement les colonnes de SCHEMAS, dans l'ordre du CSV."""
-    pytest.skip("assertions à écrire")
-
+    csv_path = FIXTURES / "parts.csv"
+    load_csv(con, "parts", csv_path)
+    columns = con.execute("PRAGMA table_info(parts)").fetchall()
+    header = csv_path.read_text().splitlines()[0].split(",")
+    assert [c[1] for c in columns] == list(SCHEMAS["parts"])  # les bonnes colonnes
+    assert [c[1] for c in columns] == header                  # dans l'ordre du CSV
 
 def test_load_csv_types(con):
     """is_trans est booléen, part_num est du texte qui garde ses zéros de tête (003381)."""
-    pytest.skip("assertions à écrire")
+    load_csv(con, "colors", FIXTURES / "colors.csv")
+    load_csv(con, "parts", FIXTURES / "parts.csv")
+    colors_types = {c[1]: c[2] for c in con.execute("PRAGMA table_info(colors)").fetchall()}
+    parts_types = {c[1]: c[2] for c in con.execute("PRAGMA table_info(parts)").fetchall()}
+    assert colors_types["is_trans"] == "BOOLEAN"
+    assert parts_types["part_num"] == "VARCHAR"
+    assert con.execute("SELECT part_num FROM parts WHERE part_cat_id = 58").fetchone() == ("003381",)
 
 
 def test_ingest_returns_row_counts(tmp_path):
     """ingest(..., fetch=False) retourne le nombre de lignes de chaque table fixture."""
-    pytest.skip("assertions à écrire")
+    counts = ingest(tmp_path / "lego.duckdb", FIXTURES, fetch=False)
+    assert counts == {"part_categories": 3, "colors": 3, "parts": 3}
 
 
 def test_ingest_is_idempotent(tmp_path):
     """Deux exécutions d'ingest sur la même base donnent les mêmes comptes."""
-    pytest.skip("assertions à écrire")
+    db = tmp_path / "lego.duckdb"
+    first = ingest(db, FIXTURES, fetch=False)
+    second = ingest(db, FIXTURES, fetch=False)
+    assert first == second
 
 
 def test_ingest_fails_on_orphan_category(tmp_path):
     """Une pièce dont part_cat_id n'existe pas dans part_categories lève ValueError et ne laisse rien en base."""
-    pytest.skip("assertions à écrire")
+    raw = tmp_path / "raw"
+    raw.mkdir()
+    for table in ("part_categories", "colors"):
+        (raw / f"{table}.csv").write_text((FIXTURES / f"{table}.csv").read_text())
+    (raw / "parts.csv").write_text("part_num,name,part_cat_id,part_material\n9,Orphan,999,Plastic\n")
+    db = tmp_path / "lego.duckdb"
+    with pytest.raises(ValueError, match="part_cat_id inconnu"):
+        ingest(db, raw, fetch=False)
+    con = duckdb.connect(str(db))
+    tables = con.execute("SELECT table_name FROM information_schema.tables").fetchall()
+    con.close()
+    assert tables == []
 
 
 def test_load_csv_missing_file_raises(con, tmp_path):
     """load_csv sur un chemin inexistant lève FileNotFoundError."""
-    pytest.skip("assertions à écrire")
+    with pytest.raises(FileNotFoundError):
+        load_csv(con, "parts", tmp_path / "absent.csv")
 
 
 def test_download_decompresses_gzip(tmp_path, monkeypatch):
     """download écrit <table>.csv décompressé à partir de la réponse HTTP (urlopen mocké)."""
-    pytest.skip("assertions à écrire")
+    payload = (FIXTURES / "parts.csv").read_bytes()
+    compressed = gzip.compress(payload)
+    requested = []
+
+    def fake_urlopen(url, timeout):
+        requested.append(url)
+        return io.BytesIO(compressed)
+
+    monkeypatch.setattr("lego_engine.ingest.urllib.request.urlopen", fake_urlopen)
+    path = download("parts", tmp_path)
+    assert requested == [f"{BASE_URL}/parts.csv.gz"]
+    assert path == tmp_path / "parts.csv"
+    assert path.read_bytes() == payload
