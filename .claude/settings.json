@@ -1,0 +1,5 @@
+{
+  "permissions": {
+    "deny": ["Bash(gcloud *)", "Bash(bq *)", "Bash(gsutil *)"]
+  }
+}

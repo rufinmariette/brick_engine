@@ -1,0 +1,103 @@
+"""Ingestion des CSV Rebrickable (parts, part_categories, colors) dans DuckDB."""
+
+import argparse
+import gzip
+import shutil
+import urllib.request
+from pathlib import Path
+
+import duckdb
+
+BASE_URL = "https://cdn.rebrickable.com/media/downloads"
+DEFAULT_DB = Path("data/lego.duckdb")
+DEFAULT_RAW = Path("data/raw")
+
+# Types explicites : part_num garde ses zéros de tête (ex. 003381), et is_trans vaut True/False.
+SCHEMAS = {
+    "part_categories": {"id": "INTEGER", "name": "VARCHAR"},
+    "colors": {
+        "id": "INTEGER",
+        "name": "VARCHAR",
+        "rgb": "VARCHAR",
+        "is_trans": "BOOLEAN",
+        "num_parts": "INTEGER",
+        "num_sets": "INTEGER",
+        "y1": "INTEGER",
+        "y2": "INTEGER",
+    },
+    "parts": {
+        "part_num": "VARCHAR",
+        "name": "VARCHAR",
+        "part_cat_id": "INTEGER",
+        "part_material": "VARCHAR",
+    },
+}
+
+
+def download(table: str, raw_dir: Path) -> Path:
+    """Télécharge <table>.csv.gz et le décompresse en <raw_dir>/<table>.csv."""
+    raw_dir.mkdir(parents=True, exist_ok=True)
+    csv_path = raw_dir / f"{table}.csv"
+    with urllib.request.urlopen(f"{BASE_URL}/{table}.csv.gz", timeout=60) as resp:
+        with gzip.GzipFile(fileobj=resp) as src, csv_path.open("wb") as dst:
+            shutil.copyfileobj(src, dst)
+    return csv_path
+
+
+def load_csv(con: duckdb.DuckDBPyConnection, table: str, csv_path: Path) -> None:
+    """Remplace la table <table> par le contenu de csv_path, avec les types de SCHEMAS."""
+    if not csv_path.exists():
+        raise FileNotFoundError(csv_path)
+    columns = ", ".join(f"'{name}': '{sql_type}'" for name, sql_type in SCHEMAS[table].items())
+    con.execute(
+        f"CREATE OR REPLACE TABLE {table} AS "
+        f"SELECT * FROM read_csv(?, header=true, columns={{{columns}}})",
+        [str(csv_path)],
+    )
+
+
+def check_orphans(con: duckdb.DuckDBPyConnection) -> None:
+    """Lève une erreur si une pièce pointe vers une catégorie absente."""
+    orphans = con.execute(
+        "SELECT count(*) FROM parts p "
+        "LEFT JOIN part_categories c ON p.part_cat_id = c.id "
+        "WHERE p.part_cat_id IS NOT NULL AND c.id IS NULL"
+    ).fetchone()[0]
+    if orphans:
+        raise ValueError(f"{orphans} pièce(s) avec un part_cat_id inconnu dans part_categories")
+
+
+def ingest(db_path: str | Path, raw_dir: Path, fetch: bool = True) -> dict[str, int]:
+    """Charge les trois tables dans une transaction unique. Retourne le nombre de lignes par table."""
+    con = duckdb.connect(str(db_path))
+    try:
+        con.execute("BEGIN")
+        for table in SCHEMAS:
+            csv_path = download(table, raw_dir) if fetch else raw_dir / f"{table}.csv"
+            load_csv(con, table, csv_path)
+        check_orphans(con)
+        counts = {t: con.execute(f"SELECT count(*) FROM {t}").fetchone()[0] for t in SCHEMAS}
+        con.execute("COMMIT")
+    except Exception:
+        con.execute("ROLLBACK")
+        raise
+    finally:
+        con.close()
+    return counts
+
+
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(description="Charge les CSV Rebrickable dans DuckDB.")
+    parser.add_argument("--db", type=Path, default=DEFAULT_DB)
+    parser.add_argument("--raw", type=Path, default=DEFAULT_RAW)
+    parser.add_argument("--no-download", action="store_true", help="utilise les CSV déjà présents dans --raw")
+    args = parser.parse_args(argv)
+
+    args.db.parent.mkdir(parents=True, exist_ok=True)
+    counts = ingest(args.db, args.raw, fetch=not args.no_download)
+    for table, n in counts.items():
+        print(f"{table}: {n} lignes")
+
+
+if __name__ == "__main__":
+    main()
