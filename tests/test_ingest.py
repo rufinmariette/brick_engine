@@ -37,6 +37,7 @@ def test_load_csv_types(con):
     parts_types = {c[1]: c[2] for c in con.execute("PRAGMA table_info(parts)").fetchall()}
     assert colors_types["is_trans"] == "BOOLEAN"
     assert parts_types["part_num"] == "VARCHAR"
+    assert parts_types["part_cat_id"] == "INTEGER"
     assert con.execute("SELECT part_num FROM parts WHERE part_cat_id = 58").fetchone() == ("003381",)
 
 
@@ -76,6 +77,17 @@ def test_load_csv_missing_file_raises(con, tmp_path):
         load_csv(con, "parts", tmp_path / "absent.csv")
 
 
+def test_load_csv_rejects_header_mismatch(con, tmp_path):
+    """Un en-tête dont les noms ou l'ordre diffèrent de SCHEMAS lève ValueError, même si les types sont compatibles."""
+    csv_path = tmp_path / "parts.csv"
+    # name et part_material inversés : deux VARCHAR, DuckDB les chargerait sans erreur
+    csv_path.write_text("part_num,part_material,part_cat_id,name\n3001,Plastic,3,Brick 2 x 4\n")
+    with pytest.raises(ValueError, match="en-tête"):
+        load_csv(con, "parts", csv_path)
+    tables = con.execute("SELECT table_name FROM information_schema.tables").fetchall()
+    assert tables == []
+
+
 def test_download_decompresses_gzip(tmp_path, monkeypatch):
     """download écrit <table>.csv décompressé à partir de la réponse HTTP (urlopen mocké)."""
     payload = (FIXTURES / "parts.csv").read_bytes()
@@ -91,3 +103,18 @@ def test_download_decompresses_gzip(tmp_path, monkeypatch):
     assert requested == [f"{BASE_URL}/parts.csv.gz"]
     assert path == tmp_path / "parts.csv"
     assert path.read_bytes() == payload
+
+@pytest.mark.parametrize("cut", [8, 40])
+def test_truncated_download_raises(tmp_path, monkeypatch, cut):
+    """un flux gzip tronqué lève EOFError et ne laisse aucun fichier parts.csv"""
+    payload = (FIXTURES / "parts.csv").read_bytes()
+    compressed = gzip.compress(payload)
+
+    def fake_urlopen(url, timeout):
+        return io.BytesIO(compressed[:-cut])
+
+    monkeypatch.setattr("lego_engine.ingest.urllib.request.urlopen", fake_urlopen)
+    with pytest.raises(EOFError, match="end-of-stream"):
+        download("parts", tmp_path)
+    assert not (tmp_path / "parts.csv").exists()
+    assert not (tmp_path / "parts.csv.part").exists()

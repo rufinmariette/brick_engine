@@ -1,6 +1,7 @@
 """Ingestion des CSV Rebrickable (parts, part_categories, colors) dans DuckDB."""
 
 import argparse
+import csv
 import gzip
 import shutil
 import urllib.request
@@ -38,9 +39,14 @@ def download(table: str, raw_dir: Path) -> Path:
     """Télécharge <table>.csv.gz et le décompresse en <raw_dir>/<table>.csv."""
     raw_dir.mkdir(parents=True, exist_ok=True)
     csv_path = raw_dir / f"{table}.csv"
-    with urllib.request.urlopen(f"{BASE_URL}/{table}.csv.gz", timeout=60) as resp:
-        with gzip.GzipFile(fileobj=resp) as src, csv_path.open("wb") as dst:
-            shutil.copyfileobj(src, dst)
+    part_path = csv_path.with_name(csv_path.name + ".part")
+    try:
+        with urllib.request.urlopen(f"{BASE_URL}/{table}.csv.gz", timeout=60) as resp:
+            with gzip.GzipFile(fileobj=resp) as src, part_path.open("wb") as dst:
+                shutil.copyfileobj(src, dst)
+        part_path.replace(csv_path)
+    finally:
+        part_path.unlink(missing_ok=True)
     return csv_path
 
 
@@ -48,7 +54,13 @@ def load_csv(con: duckdb.DuckDBPyConnection, table: str, csv_path: Path) -> None
     """Remplace la table <table> par le contenu de csv_path, avec les types de SCHEMAS."""
     if not csv_path.exists():
         raise FileNotFoundError(csv_path)
-    columns = ", ".join(f"'{name}': '{sql_type}'" for name, sql_type in SCHEMAS[table].items())
+    # read_csv(columns=...) lit par position : sans ce contrôle, deux colonnes de même type inversées passent sans erreur.
+    with csv_path.open(newline="", encoding="utf-8-sig") as f:
+        header = next(csv.reader(f), [])
+    expected = list(SCHEMAS[table])
+    if header != expected:
+        raise ValueError(f"en-tête inattendu pour {table} : {header} au lieu de {expected}")
+    columns =", ".join(f"'{name}': '{sql_type}'" for name, sql_type in SCHEMAS[table].items())
     con.execute(
         f"CREATE OR REPLACE TABLE {table} AS "
         f"SELECT * FROM read_csv(?, header=true, columns={{{columns}}})",
