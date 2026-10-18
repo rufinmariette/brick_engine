@@ -79,13 +79,23 @@ def check_orphans(con: duckdb.DuckDBPyConnection) -> None:
         raise ValueError(f"{orphans} pièce(s) avec un part_cat_id inconnu dans part_categories")
 
 
-def ingest(db_path: str | Path, raw_dir: Path, fetch: bool = True) -> dict[str, int]:
-    """Charge les trois tables dans une transaction unique. Retourne le nombre de lignes par table."""
+def _fetch_all(raw_dir: Path, fetch: bool) -> dict[str, Path]:
+    """Phase 1, sans base : retourne le chemin du CSV de chaque table (téléchargé si fetch, sinon vérifié présent)."""
+    if fetch:
+        return {table: download(table, raw_dir) for table in SCHEMAS}
+    paths = {table: raw_dir / f"{table}.csv" for table in SCHEMAS}
+    missing = [path.name for path in paths.values() if not path.exists()]
+    if missing:
+        raise FileNotFoundError(f"Fichier(s) absent(s) dans {raw_dir} : {', '.join(missing)}")
+    return paths
+
+
+def _load_all(db_path: str | Path, csv_paths: dict[str, Path]) -> dict[str, int]:
+    """Phase 2 : charge et vérifie les tables dans une transaction unique."""
     con = duckdb.connect(str(db_path))
     try:
         con.execute("BEGIN")
-        for table in SCHEMAS:
-            csv_path = download(table, raw_dir) if fetch else raw_dir / f"{table}.csv"
+        for table, csv_path in csv_paths.items():
             load_csv(con, table, csv_path)
         check_orphans(con)
         counts = {t: con.execute(f"SELECT count(*) FROM {t}").fetchone()[0] for t in SCHEMAS}
@@ -96,6 +106,11 @@ def ingest(db_path: str | Path, raw_dir: Path, fetch: bool = True) -> dict[str, 
     finally:
         con.close()
     return counts
+
+
+def ingest(db_path: str | Path, raw_dir: Path, fetch: bool = True) -> dict[str, int]:
+    """Récupère d'abord les trois CSV, puis les charge en une transaction. Retourne le nombre de lignes par table."""
+    return _load_all(db_path, _fetch_all(raw_dir, fetch))
 
 
 def main(argv: list[str] | None = None) -> None:

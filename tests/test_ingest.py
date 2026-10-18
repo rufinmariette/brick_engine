@@ -71,6 +71,31 @@ def test_ingest_fails_on_orphan_category(tmp_path):
     assert tables == []
 
 
+def test_ingest_download_failure_leaves_db_untouched(tmp_path, monkeypatch):
+    """Si un téléchargement échoue, ingest lève l'erreur réseau et ne crée pas le fichier de base."""
+    calls = []
+
+    def fake_urlopen(url, timeout):
+        calls.append(url)
+        if len(calls) == 2:
+            raise OSError("réseau coupé")
+        return io.BytesIO(gzip.compress((FIXTURES / url.rsplit("/", 1)[1].removesuffix(".gz")).read_bytes()))
+
+    monkeypatch.setattr("lego_engine.ingest.urllib.request.urlopen", fake_urlopen)
+    with pytest.raises(OSError, match="réseau coupé"):
+        ingest(tmp_path / "lego.duckdb", tmp_path / "raw", fetch=True)
+    assert len(calls) == 2
+    assert not (tmp_path / "lego.duckdb").exists()
+
+
+def test_no_fetch_empty_folder_failure_leaves_db_untouched(tmp_path):
+    """En mode no fetch, si le dossier raw est vide, ingest lève l'erreur FileNotFoundError et ne crée pas le fichier de base."""
+    import re
+    with pytest.raises(FileNotFoundError, match=re.escape("Fichier(s) absent(s)")):
+        ingest(tmp_path / "lego.duckdb", tmp_path / "raw", fetch=False)
+    assert not (tmp_path / "lego.duckdb").exists()
+
+
 def test_load_csv_missing_file_raises(con, tmp_path):
     """load_csv sur un chemin inexistant lève FileNotFoundError."""
     with pytest.raises(FileNotFoundError):
