@@ -16,3 +16,9 @@ Mon but est également d'apprendre en réalisant ce projet: avant de modifier pl
   - `--no-download` réutilise les CSV déjà présents dans `data/raw/`
 - Tests (hors-ligne) : `.venv/bin/pytest -q`
 - Un seul test : `.venv/bin/pytest tests/test_ingest.py::test_nom_du_test`
+- Serveur MCP (stdio, base en lecture seule) : `.venv/bin/python -m lego_engine.server`
+  - la base lue est `LEGO_DB` (défaut `data/lego.duckdb`, relatif au dossier de lancement : toujours un chemin absolu côté client)
+  - déclarer dans Claude Code : `claude mcp add --transport stdio lego-catalogue -e LEGO_DB="~/perso/training_ai/lego_engine/data/lego.duckdb" -- "$PWD/.venv/bin/python" -m lego_engine.server`
+  - le nom du serveur doit précéder `-e` (option variadique, sinon « Invalid environment variable format »)
+  - jamais de `print` dans le serveur : stdout sert au protocole, les logs vont sur stderr
+  - Claude Code ne charge un serveur MCP qu'au démarrage de la session
