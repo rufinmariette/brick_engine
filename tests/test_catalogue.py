@@ -27,6 +27,18 @@ def test_mcp_returns_right_length(con, limit):
     assert len(results) == limit
 
 
+def test_search_parts_ranks_shorter_names_first(con, tmp_path):
+    """À mot-clé égal, la pièce de base (nom le plus court) passe avant ses variantes imprimées."""
+    csv_path = tmp_path / "parts.csv"
+    csv_path.write_text(
+        "part_num,name,part_cat_id,part_material\n"
+        "1000,Brick 2 x 2 with Print on Top,3,Plastic\n"
+        "2000,Brick 2 x 2,3,Plastic\n"
+    )
+    load_csv(con, "parts", csv_path)
+    assert search_parts(con, "brick 2 x 2", 1) == [("2000", "Brick 2 x 2")]
+
+
 def test_get_part_returns_part_with_category(con):
     """get_part retourne la pièce avec le nom de sa catégorie et garde les zéros de tête (003381)."""
     load_csv(con, "part_categories", FIXTURES / "part_categories.csv")

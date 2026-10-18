@@ -1,5 +1,8 @@
 def search_parts(con, keyword, limit):
-    results = con.execute("SELECT part_num, name FROM parts WHERE UPPER(name) LIKE ? LIMIT ?", [f"%{keyword.upper()}%", limit])
+    results = con.execute(
+        "SELECT part_num, name FROM parts WHERE UPPER(name) LIKE ? ORDER BY length(name), part_num LIMIT ?",
+        [f"%{keyword.upper()}%", limit],
+    )
     return results.fetchall()
 
 
