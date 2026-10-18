@@ -52,8 +52,6 @@ def download(table: str, raw_dir: Path) -> Path:
 
 def load_csv(con: duckdb.DuckDBPyConnection, table: str, csv_path: Path) -> None:
     """Remplace la table <table> par le contenu de csv_path, avec les types de SCHEMAS."""
-    if not csv_path.exists():
-        raise FileNotFoundError(csv_path)
     # read_csv(columns=...) lit par position : sans ce contrôle, deux colonnes de même type inversées passent sans erreur.
     with csv_path.open(newline="", encoding="utf-8-sig") as f:
         header = next(csv.reader(f), [])
