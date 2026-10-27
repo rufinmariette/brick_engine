@@ -5,7 +5,7 @@ from pathlib import Path
 import duckdb
 import pytest
 
-from lego_engine.catalogue import get_part, list_colors, search_parts
+from lego_engine.catalogue import find_color, get_part, list_colors, list_colors_simple, search_parts
 from lego_engine.ingest import load_csv
 
 
@@ -67,3 +67,54 @@ def test_list_colors_filters_on_transparency(con):
     load_csv(con, "colors", FIXTURES / "colors.csv")
     assert [c["name"] for c in list_colors(con, transparent=True)] == ["Trans-Clear"]
     assert [c["name"] for c in list_colors(con, transparent=False)] == ["[Unknown]", "Black"]
+
+
+def test_list_colors_simple_returns_columns_once_then_rows(con):
+    """list_colors_simple donne les noms de colonnes une seule fois, puis une ligne de valeurs par couleur."""
+    load_csv(con, "colors", FIXTURES / "colors.csv")
+    result = list_colors_simple(con)
+    assert result["columns"] == ["id", "name", "rgb", "is_trans"]
+    assert len(result["rows"]) == 3
+    assert result["rows"][1] == (0, "Black", "05131D", False)
+
+
+def test_list_colors_simple_filters_on_transparency(con):
+    """transparent=True ne garde que les lignes des couleurs transparentes, et garde les colonnes."""
+    load_csv(con, "colors", FIXTURES / "colors.csv")
+    result = list_colors_simple(con, transparent=True)
+    assert result["columns"] == ["id", "name", "rgb", "is_trans"]
+    assert [row[1] for row in result["rows"]] == ["Trans-Clear"]
+
+
+@pytest.fixture
+def blue_colors(con, tmp_path):
+    """Trois bleus et un rouge, avec des ids qui ne suivent pas l'ordre de longueur des noms."""
+    csv_path = tmp_path / "colors.csv"
+    csv_path.write_text(
+        "id,name,rgb,is_trans,num_parts,num_sets,y1,y2\n"
+        "5,Dark Blue,0A3463,False,1,1,1990,2020\n"
+        "9,Blue,0055BF,False,1,1,1957,2027\n"
+        "7,Sky Blue,7DBFDD,False,1,1,1990,2020\n"
+        "2,Red,C91A09,False,1,1,1957,2027\n"
+    )
+    load_csv(con, "colors", csv_path)
+
+
+def test_find_color_ranks_shorter_names_first(con, blue_colors):
+    """'blue' trouve les trois bleus, le nom le plus court (Blue) avant Sky Blue puis Dark Blue."""
+    assert [c["name"] for c in find_color(con, "blue", 10)] == ["Blue", "Sky Blue", "Dark Blue"]
+
+
+def test_find_color_ignores_case_and_returns_color_dict(con, blue_colors):
+    """La casse du mot-clé est ignorée et chaque couleur a la forme {id, name, rgb, is_trans}."""
+    assert find_color(con, "BLUE", 1) == [{"id": 9, "name": "Blue", "rgb": "0055BF", "is_trans": False}]
+
+
+def test_find_color_respects_limit(con, blue_colors):
+    """limit borne le nombre de couleurs retournées."""
+    assert len(find_color(con, "blue", 2)) == 2
+
+
+def test_find_color_no_match_returns_empty_list(con, blue_colors):
+    """Un nom absent du catalogue donne une liste vide, pas une erreur."""
+    assert find_color(con, "violet", 10) == []

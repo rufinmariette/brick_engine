@@ -61,16 +61,42 @@ def get_part(part_num: str) -> dict | None:
 
 
 @server.tool()
-def list_colors(transparent: bool | None = None) -> list[dict]:
-    """Utilise cet outil pour connaître les couleurs LEGO disponibles et leurs codes, par exemple pour
-    retrouver l'id et le code RGB d'une couleur à partir de son nom ("Red", "Trans-Clear") avant de la
-    citer dans une liste de pièces.
+def list_colors(transparent: bool | None = None) -> dict[str, list]:
+    """Utilise cet outil pour parcourir toutes les couleurs LEGO du catalogue (plusieurs centaines).
+    Si tu connais déjà le nom de la couleur, même approximatif, utilise plutôt find_color.
 
     Args:
         transparent: true pour ne garder que les couleurs transparentes, false pour les opaques ;
             omets-le pour obtenir toutes les couleurs.
+
+    Returns:
+        {"columns": [...], "rows": [[...], ...]} : columns donne une seule fois les noms des champs
+        ("id", "name", "rgb", "is_trans") et chaque ligne de rows contient les valeurs dans cet ordre.
+        rgb est un code hexadécimal sans "#".
     """
-    return _query(catalogue.list_colors, transparent)
+    return _query(catalogue.list_colors_simple, transparent)
+
+
+@server.tool()
+def find_color(name: str, limit: int = 5) -> list[dict]:
+    """Utilise cet outil quand tu cherches une couleur LEGO à partir de son nom ("blue", "dark red",
+    "trans") et que tu veux son id et son code RGB. Préfère-le à list_colors, qui renvoie des centaines
+    de couleurs, quand tu connais déjà le nom, même approximatif.
+
+    Les noms du catalogue Rebrickable sont en anglais américain : écris "gray" et non "grey", et
+    cherche "bleu" avec "blue". Les couleurs transparentes commencent par "Trans-". La recherche
+    ignore la casse et porte sur un fragment du nom.
+
+    Args:
+        name: mot ou fragment du nom de la couleur.
+        limit: nombre maximal de couleurs retournées.
+
+    Returns:
+        Liste de {"id", "name", "rgb", "is_trans"}, la couleur au nom le plus court d'abord (pour
+        "blue", "Blue" avant "Sky Blue"). Liste vide si rien ne correspond. rgb est un code
+        hexadécimal sans "#".
+    """
+    return _query(catalogue.find_color, name, limit)
 
 
 def main():

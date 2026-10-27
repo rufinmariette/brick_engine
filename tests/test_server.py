@@ -35,7 +35,9 @@ def call(db, tool, arguments):
         async with Client(_params(db)) as client:
             result = await client.call_tool(tool, arguments)
         assert not result.is_error
-        return result.structured_content["result"]
+        structured = result.structured_content
+        # Les retours qui ne sont pas des objets (liste, null) sont enveloppés dans {"result": ...}.
+        return structured["result"] if "result" in structured else structured
 
     return asyncio.run(run())
 
@@ -58,9 +60,9 @@ def test_connection_is_read_only(db, monkeypatch):
 
 
 def test_tools_are_exposed_with_a_description(db):
-    """Les trois outils sont exposés, chacun avec la description que Claude lira pour décider de l'appeler."""
+    """Les quatre outils sont exposés, chacun avec la description que Claude lira pour décider de l'appeler."""
     tools = list_tools(db)
-    assert {t.name for t in tools} == {"search_parts", "get_part", "list_colors"}
+    assert {t.name for t in tools} == {"search_parts", "get_part", "list_colors", "find_color"}
     assert all(t.description for t in tools)
 
 
@@ -77,8 +79,14 @@ def test_get_part_unknown_over_stdio(db):
 
 def test_list_colors_over_stdio(db):
     """list_colors(transparent=True) ne retourne que les couleurs transparentes."""
-    colors = call(db, "list_colors", {"transparent": True})
-    assert [c["name"] for c in colors] == ["Trans-Clear"]
+    result = call(db, "list_colors", {"transparent": True})
+    assert result == {"columns": ["id", "name", "rgb", "is_trans"], "rows": [[1, "Trans-Clear", "FCFCFC", True]]}
+
+
+def test_find_color_over_stdio(db):
+    """find_color retrouve une couleur par un fragment de son nom, avec son id et son code RGB."""
+    colors = call(db, "find_color", {"name": "trans"})
+    assert colors == [{"id": 1, "name": "Trans-Clear", "rgb": "FCFCFC", "is_trans": True}]
 
 
 def test_search_parts_over_stdio(db):
