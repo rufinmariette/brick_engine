@@ -5,7 +5,7 @@ from pathlib import Path
 import duckdb
 import pytest
 
-from lego_engine.catalogue import find_color, get_part, list_colors, list_colors_simple, search_parts
+from lego_engine.catalogue import find_color, get_part, list_colors, search_parts
 from lego_engine.ingest import load_csv
 
 
@@ -24,7 +24,7 @@ def test_mcp_returns_right_length(con, limit):
     """Le retour d'un appel MCP a la bonne longueur."""
     load_csv(con, "parts", FIXTURES / "parts.csv")
     results = search_parts(con, "brick", limit)
-    assert len(results) == limit
+    assert len(results["rows"]) == limit
 
 
 def test_search_parts_ranks_shorter_names_first(con, tmp_path):
@@ -36,7 +36,7 @@ def test_search_parts_ranks_shorter_names_first(con, tmp_path):
         "2000,Brick 2 x 2,3,Plastic\n"
     )
     load_csv(con, "parts", csv_path)
-    assert search_parts(con, "brick 2 x 2", 1) == [("2000", "Brick 2 x 2")]
+    assert search_parts(con, "brick 2 x 2", 1) == {"columns": ["part_num", "name"], "rows": [("2000", "Brick 2 x 2")]}
 
 
 def test_get_part_returns_part_with_category(con):
@@ -54,34 +54,21 @@ def test_get_part_unknown_returns_none(con):
     assert get_part(con, "inconnue") is None
 
 
-def test_list_colors_returns_all_colors_ordered_by_id(con):
-    """list_colors sans filtre retourne les 3 couleurs, triées par id, sous forme de dictionnaires."""
+
+
+def test_list_colors_returns_columns_once_then_rows(con):
+    """list_colors donne les noms de colonnes une seule fois, puis une ligne de valeurs par couleur."""
     load_csv(con, "colors", FIXTURES / "colors.csv")
-    colors = list_colors(con)
-    assert [c["name"] for c in colors] == ["[Unknown]", "Black", "Trans-Clear"]
-    assert colors[1] == {"id": 0, "name": "Black", "rgb": "05131D", "is_trans": False}
-
-
-def test_list_colors_filters_on_transparency(con):
-    """transparent=True ne garde que les couleurs transparentes, transparent=False que les opaques."""
-    load_csv(con, "colors", FIXTURES / "colors.csv")
-    assert [c["name"] for c in list_colors(con, transparent=True)] == ["Trans-Clear"]
-    assert [c["name"] for c in list_colors(con, transparent=False)] == ["[Unknown]", "Black"]
-
-
-def test_list_colors_simple_returns_columns_once_then_rows(con):
-    """list_colors_simple donne les noms de colonnes une seule fois, puis une ligne de valeurs par couleur."""
-    load_csv(con, "colors", FIXTURES / "colors.csv")
-    result = list_colors_simple(con)
+    result = list_colors(con)
     assert result["columns"] == ["id", "name", "rgb", "is_trans"]
     assert len(result["rows"]) == 3
     assert result["rows"][1] == (0, "Black", "05131D", False)
 
 
-def test_list_colors_simple_filters_on_transparency(con):
+def test_list_colors_filters_on_transparency(con):
     """transparent=True ne garde que les lignes des couleurs transparentes, et garde les colonnes."""
     load_csv(con, "colors", FIXTURES / "colors.csv")
-    result = list_colors_simple(con, transparent=True)
+    result = list_colors(con, transparent=True)
     assert result["columns"] == ["id", "name", "rgb", "is_trans"]
     assert [row[1] for row in result["rows"]] == ["Trans-Clear"]
 
@@ -102,19 +89,24 @@ def blue_colors(con, tmp_path):
 
 def test_find_color_ranks_shorter_names_first(con, blue_colors):
     """'blue' trouve les trois bleus, le nom le plus court (Blue) avant Sky Blue puis Dark Blue."""
-    assert [c["name"] for c in find_color(con, "blue", 10)] == ["Blue", "Sky Blue", "Dark Blue"]
+    assert [row[1] for row in find_color(con, "blue", 10)["rows"]] == ["Blue", "Sky Blue", "Dark Blue"]
 
 
-def test_find_color_ignores_case_and_returns_color_dict(con, blue_colors):
-    """La casse du mot-clé est ignorée et chaque couleur a la forme {id, name, rgb, is_trans}."""
-    assert find_color(con, "BLUE", 1) == [{"id": 9, "name": "Blue", "rgb": "0055BF", "is_trans": False}]
+def test_find_color_ignores_case_and_returns_columns_and_rows(con, blue_colors):
+    """La casse du mot-clé est ignorée et le résultat a la forme {columns, rows}."""
+    assert find_color(con, "BLUE", 1) == {
+        "columns": ["id", "name", "rgb", "is_trans"],
+        "rows": [(9, "Blue", "0055BF", False)],
+    }
 
 
 def test_find_color_respects_limit(con, blue_colors):
     """limit borne le nombre de couleurs retournées."""
-    assert len(find_color(con, "blue", 2)) == 2
+    assert len(find_color(con, "blue", 2)["rows"]) == 2
 
 
-def test_find_color_no_match_returns_empty_list(con, blue_colors):
-    """Un nom absent du catalogue donne une liste vide, pas une erreur."""
-    assert find_color(con, "violet", 10) == []
+def test_find_color_no_match_returns_no_rows(con, blue_colors):
+    """Un nom absent du catalogue donne zéro ligne (les colonnes restent), pas une erreur."""
+    result = find_color(con, "violet", 10)
+    assert result["rows"] == []
+    assert result["columns"] == ["id", "name", "rgb", "is_trans"]

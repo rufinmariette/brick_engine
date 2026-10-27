@@ -1,5 +1,5 @@
 import tiktoken
-from src.lego_engine.catalogue import list_colors, list_colors_simple
+from src.lego_engine.catalogue import list_colors
 import os
 import duckdb
 
@@ -30,7 +30,6 @@ input_texts = [
 # """3001,Brick 2 x 4,11,Plastic"""
 #   """3003,Brick 2 x 2,11,Plastic"""
 #   """3022,Plate 2 x 2,14,Plastic""",
-  str(list_colors_simple(con, transparent=False)),
   str(list_colors(con, transparent=False))
 ]
 

@@ -27,7 +27,7 @@ def _query(fn, *args, **kwargs):
 
 
 @server.tool()
-def search_parts(keyword: str, limit: int = 10) -> list[tuple[str, str]]:
+def search_parts(keyword: str, limit: int = 10) -> dict[str, list]:
     """Utilise cet outil quand tu cherches une pièce LEGO à partir de son nom ou d'un mot qui la décrit
     ("brick", "plate 1 x 2") et que tu n'as pas encore son numéro.
 
@@ -39,8 +39,10 @@ def search_parts(keyword: str, limit: int = 10) -> list[tuple[str, str]]:
         limit: nombre maximal de résultats retournés.
 
     Returns:
-        Liste de paires [part_num, name], vide si rien ne correspond. Pour connaître la catégorie
-        d'une pièce, appelle ensuite get_part avec son part_num.
+        {"columns": ["part_num", "name"], "rows": [[...], ...]} : columns donne une seule fois les noms
+        des champs et chaque ligne de rows contient les valeurs dans cet ordre, la pièce au nom le plus
+        court d'abord. rows est vide si rien ne correspond. Pour connaître la catégorie d'une pièce,
+        appelle ensuite get_part avec son part_num.
     """
     return _query(catalogue.search_parts, keyword, limit)
 
@@ -74,11 +76,11 @@ def list_colors(transparent: bool | None = None) -> dict[str, list]:
         ("id", "name", "rgb", "is_trans") et chaque ligne de rows contient les valeurs dans cet ordre.
         rgb est un code hexadécimal sans "#".
     """
-    return _query(catalogue.list_colors_simple, transparent)
+    return _query(catalogue.list_colors, transparent)
 
 
 @server.tool()
-def find_color(name: str, limit: int = 5) -> list[dict]:
+def find_color(name: str, limit: int = 5) -> dict[str, list]:
     """Utilise cet outil quand tu cherches une couleur LEGO à partir de son nom ("blue", "dark red",
     "trans") et que tu veux son id et son code RGB. Préfère-le à list_colors, qui renvoie des centaines
     de couleurs, quand tu connais déjà le nom, même approximatif.
@@ -92,9 +94,10 @@ def find_color(name: str, limit: int = 5) -> list[dict]:
         limit: nombre maximal de couleurs retournées.
 
     Returns:
-        Liste de {"id", "name", "rgb", "is_trans"}, la couleur au nom le plus court d'abord (pour
-        "blue", "Blue" avant "Sky Blue"). Liste vide si rien ne correspond. rgb est un code
-        hexadécimal sans "#".
+        {"columns": ["id", "name", "rgb", "is_trans"], "rows": [[...], ...]} : columns donne une seule
+        fois les noms des champs et chaque ligne de rows contient les valeurs dans cet ordre, la couleur
+        au nom le plus court d'abord (pour "blue", "Blue" avant "Sky Blue"). rows est vide si rien ne
+        correspond. rgb est un code hexadécimal sans "#".
     """
     return _query(catalogue.find_color, name, limit)
 

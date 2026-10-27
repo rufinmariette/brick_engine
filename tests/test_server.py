@@ -86,11 +86,12 @@ def test_list_colors_over_stdio(db):
 def test_find_color_over_stdio(db):
     """find_color retrouve une couleur par un fragment de son nom, avec son id et son code RGB."""
     colors = call(db, "find_color", {"name": "trans"})
-    assert colors == [{"id": 1, "name": "Trans-Clear", "rgb": "FCFCFC", "is_trans": True}]
+    assert colors == {"columns": ["id", "name", "rgb", "is_trans"], "rows": [[1, "Trans-Clear", "FCFCFC", True]]}
 
 
 def test_search_parts_over_stdio(db):
     """search_parts respecte limit et ne retourne que des pièces dont le nom contient le mot-clé."""
     results = call(db, "search_parts", {"keyword": "brick", "limit": 2})
-    assert len(results) == 2
-    assert all("brick" in name.lower() for _, name in results)
+    assert results["columns"] == ["part_num", "name"]
+    assert len(results["rows"]) == 2
+    assert all("brick" in name.lower() for _, name in results["rows"])
