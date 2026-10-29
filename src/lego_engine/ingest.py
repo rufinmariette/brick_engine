@@ -66,13 +66,22 @@ def load_csv(con: duckdb.DuckDBPyConnection, table: str, csv_path: Path) -> None
     )
 
 
+def _compter(con: duckdb.DuckDBPyConnection, requete: str) -> int:
+    """Résultat d'un SELECT count(*) : la ligne existe toujours, mais le type de fetchone() ne le garantit pas."""
+    ligne = con.execute(requete).fetchone()
+    if ligne is None:
+        raise RuntimeError(f"La requête n'a renvoyé aucune ligne : {requete}")
+    return ligne[0]
+
+
 def check_orphans(con: duckdb.DuckDBPyConnection) -> None:
     """Lève une erreur si une pièce pointe vers une catégorie absente."""
-    orphans = con.execute(
+    orphans = _compter(
+        con,
         "SELECT count(*) FROM parts p "
         "LEFT JOIN part_categories c ON p.part_cat_id = c.id "
-        "WHERE p.part_cat_id IS NOT NULL AND c.id IS NULL"
-    ).fetchone()[0]
+        "WHERE p.part_cat_id IS NOT NULL AND c.id IS NULL",
+    )
     if orphans:
         raise ValueError(f"{orphans} pièce(s) avec un part_cat_id inconnu dans part_categories")
 
@@ -96,7 +105,7 @@ def _load_all(db_path: str | Path, csv_paths: dict[str, Path]) -> dict[str, int]
         for table, csv_path in csv_paths.items():
             load_csv(con, table, csv_path)
         check_orphans(con)
-        counts = {t: con.execute(f"SELECT count(*) FROM {t}").fetchone()[0] for t in SCHEMAS}
+        counts = {t: _compter(con, f"SELECT count(*) FROM {t}") for t in SCHEMAS}
         con.execute("COMMIT")
     except Exception:
         con.execute("ROLLBACK")

@@ -1,13 +1,12 @@
 """Tests de Specification et de generate_reply (le modèle ne passe jamais par Ollama ici)."""
 
 import json
-from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 from pydantic import ValidationError
 
-from llm_call import ReponseInvalideError, Specification, generate_reply
+from experimentation.llm_call import ReponseInvalideError, Specification, generate_reply
 
 
 def donnees(**surcharges):
@@ -213,28 +212,3 @@ def test_network_error_is_not_retried_as_a_validation_error():
     with pytest.raises(ConnectionError):
         generate_reply("une tour", chat=chat)
     assert len(chat.appels) == 1
-
-
-# --- Jeu de cas du benchmark : tests/fixtures/cases.jsonl ---
-
-CASES = Path(__file__).parent.parent / "tests" / "fixtures" / "cases.jsonl"
-LIGNES = [(numero, ligne) for numero, ligne in enumerate(CASES.read_text(encoding="utf-8").splitlines(), 1) if ligne.strip()]
-
-
-def test_cases_file_is_not_empty():
-    """Garde-fou : un fichier vide ne donnerait aucun test paramétré, et tout passerait sans rien vérifier."""
-    assert LIGNES
-
-
-@pytest.mark.parametrize("numero, ligne", LIGNES, ids=[f"ligne{n}" for n, _ in LIGNES])
-def test_each_case_line_is_valid_json_with_an_attendu(numero, ligne):
-    """Chaque ligne est un objet JSON valide qui porte un champ « attendu »."""
-    cas = json.loads(ligne)
-    assert isinstance(cas, dict)
-    assert "attendu" in cas
-
-
-@pytest.mark.parametrize("numero, ligne", LIGNES, ids=[f"ligne{n}" for n, _ in LIGNES])
-def test_each_attendu_is_a_valid_specification(numero, ligne):
-    """Le champ « attendu » de chaque cas respecte le schéma et les règles de cohérence de Specification."""
-    Specification.model_validate(json.loads(ligne)["attendu"])

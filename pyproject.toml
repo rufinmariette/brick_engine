@@ -9,12 +9,25 @@ requires-python = ">=3.11"
 dependencies = ["duckdb>=1.1", "mcp>=2.3,<3", "ollama", "pydantic", "tiktoken", "pandas"]
 
 [project.optional-dependencies]
-dev = ["pytest>=8"]
+dev = ["pytest>=8", "ruff", "mypy", "pandas-stubs"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+testpaths = ["tests", "experimentation"]
 # La racine du dépôt est importable : `scripts.benchmark` et `experimentation.llm_call` se testent comme en ligne de commande.
 pythonpath = ["."]
+
+[tool.ruff]
+target-version = "py311"
+
+[tool.ruff.lint]
+# Règles choisies explicitement : le jeu par défaut de ruff évolue d'une version à l'autre.
+select = ["E4", "E7", "E9", "F", "I", "B"]
+
+[tool.mypy]
+python_version = "3.11"
+# Les modules se nomment lego_engine.* (depuis src) et experimentation.* / scripts.* (depuis la racine).
+mypy_path = ["src", "."]
+explicit_package_bases = true

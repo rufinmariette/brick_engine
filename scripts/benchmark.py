@@ -9,7 +9,7 @@ from pathlib import Path
 import pandas as pd
 from pydantic import ValidationError
 
-from experimentation.llm_call import generate_reply, Specification, ReponseInvalideError
+from experimentation.llm_call import ReponseInvalideError, Specification, generate_reply
 from lego_engine.scoring import POIDS, notes_par_champ, score
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -72,6 +72,11 @@ def message_validation(reponse_brute: str | None) -> str:
 
 
 CHAMPS_TEXTE = ("couleurs", "particularites", "alertes")
+
+
+def aligner_a_gauche(largeur: int):
+    """Formateur pandas : complète un texte avec des espaces à droite, jusqu'à la largeur de sa colonne."""
+    return lambda texte: f"{texte:<{largeur}}"
 
 
 def texte_champ(spec, nom: str) -> str:
@@ -142,7 +147,7 @@ def main() -> None:
     print("\nObtenu / attendu par cas (colonne « écarts » : champs dont la note est inférieure à 1) :")
     tableau = pd.DataFrame(comparaisons)
     # pandas aligne les textes à droite : on les aligne à gauche, pour que obtenu et attendu se lisent en colonnes.
-    gauche = {col: (lambda texte, largeur=tableau[col].str.len().max(): f"{texte:<{largeur}}")
+    gauche = {col: aligner_a_gauche(tableau[col].str.len().max())
               for col in tableau.columns if not pd.api.types.is_numeric_dtype(tableau[col])}
     print(tableau.to_string(index=False, max_colwidth=None, justify="left", formatters=gauche))
 

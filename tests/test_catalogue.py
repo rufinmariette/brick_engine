@@ -8,8 +8,6 @@ import pytest
 from lego_engine.catalogue import find_color, get_part, list_colors, search_parts
 from lego_engine.ingest import load_csv
 
-
-
 FIXTURES = Path(__file__).parent / "fixtures"
 
 

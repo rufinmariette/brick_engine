@@ -1,7 +1,9 @@
-import ollama
-from typing import Literal
 from pathlib import Path
-from pydantic import BaseModel, ConfigDict, Field, model_validator, ValidationError
+from typing import Literal
+
+import ollama
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
+
 
 class ReponseInvalideError(Exception):
     def __init__(self, message, reponse_brute=None):
@@ -84,9 +86,11 @@ def generate_reply(message: str, prompt_version: str = "v1", model="llama3.2:3b"
             messages.append({'role': 'assistant', 'content': response.message.content})
             errors="\n".join(f"{'.'.join(str(partie) for partie in error['loc'])}: {error['msg']}" for error in e.errors())
             messages.append({'role': 'user', 'content': f"Cela a donné l'exception {errors}. Corrige et réponds uniquement avec le JSON complet corrigé."})
+    # Inatteignable : la dernière tentative retourne ou lève ReponseInvalideError. Dit à mypy que la boucle ne s'arrête pas là.
+    raise AssertionError("generate_reply a quitté la boucle sans résultat ni erreur")
 
 
 if __name__ == "__main__":
-    result, tries =generate_reply("Un pont qui enjambe 30 cm, assez solide pour supporter une petite voiture.", prompt_version="v2")
+    result, tries =generate_reply("Un pont qui enjambe 30 cm, assez solide pour supporter une petite voiture.", prompt_version="v4")
     print(result)
     print(tries)

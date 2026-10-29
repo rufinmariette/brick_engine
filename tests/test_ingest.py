@@ -9,7 +9,6 @@ import pytest
 
 from lego_engine.ingest import BASE_URL, SCHEMAS, download, ingest, load_csv
 
-
 FIXTURES = Path(__file__).parent / "fixtures"
 
 
