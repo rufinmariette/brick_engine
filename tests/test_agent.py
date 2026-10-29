@@ -1,5 +1,6 @@
 """Tests de run_agent : la boucle d'appels d'outils. Le modèle est remplacé par des réponses scriptées."""
 
+from decimal import Decimal
 from types import SimpleNamespace
 
 import pytest
@@ -194,3 +195,35 @@ def test_max_etapes_one_raises_when_a_tool_is_requested(outils, journal):
         run_agent(QUESTION, "m", outils, chat=chat, max_etapes=1)
     assert len(chat.appels) == 1
     assert journal == []
+
+
+@pytest.mark.parametrize(
+    "resultat, attendu",
+    [
+        ({"nom": "carré", "n": 2}, '{"nom": "carré", "n": 2}'),
+        (["a", "é"], '["a", "é"]'),
+        (5, "5"),
+        ("texte", "texte"),
+    ],
+)
+def test_tool_result_is_sent_as_text(resultat, attendu):
+    """Un dict ou une liste part en JSON sans échapper les accents ; tout le reste part avec str()."""
+    chat = FauxChat(appel_outil("donne"), texte("ok"))
+    run_agent(QUESTION, "m", {"donne": lambda: resultat}, chat=chat)
+    assert messages_outil(chat.appels[1])[0]["content"] == attendu
+
+
+def test_values_json_cannot_encode_fall_back_to_str():
+    """Une valeur que JSON ne sait pas écrire (Decimal, date) ne plante pas l'agent : elle passe par str()."""
+    chat = FauxChat(appel_outil("donne"), texte("ok"))
+    run_agent(QUESTION, "m", {"donne": lambda: {"prix": Decimal("1.5")}}, chat=chat)
+    assert messages_outil(chat.appels[1])[0]["content"] == '{"prix": "1.5"}'
+
+
+@pytest.mark.parametrize("max_etapes", [0, -1])
+def test_max_etapes_below_one_is_refused_before_any_call(outils, max_etapes):
+    """Zéro étape n'a pas de sens : erreur explicite, et le modèle n'est pas appelé."""
+    chat = FauxChat(texte("5"))
+    with pytest.raises(ValueError, match="max_etapes"):
+        run_agent(QUESTION, "m", outils, chat=chat, max_etapes=max_etapes)
+    assert chat.appels == []
