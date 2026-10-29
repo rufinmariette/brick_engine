@@ -20,6 +20,12 @@ def appel_outil(nom, **arguments):
     return SimpleNamespace(message=SimpleNamespace(role="assistant", content="", tool_calls=[SimpleNamespace(function=fonction)]))
 
 
+def appels_outils(*appels):
+    """Une réponse du modèle qui demande plusieurs outils d'un coup : chaque appel est un couple (nom, arguments)."""
+    tool_calls = [SimpleNamespace(function=SimpleNamespace(name=nom, arguments=arguments)) for nom, arguments in appels]
+    return SimpleNamespace(message=SimpleNamespace(role="assistant", content="", tool_calls=tool_calls))
+
+
 class FauxChat:
     """Remplace ollama.chat : renvoie, dans l'ordre, les réponses scriptées, et garde chaque appel."""
 
@@ -48,7 +54,7 @@ def journal():
 
 @pytest.fixture
 def outils(journal):
-    """Deux outils, et rien d'autre : addition, qui note ses appels dans le journal, et casse, qui lève une exception."""
+    """Trois outils, et rien d'autre : addition, qui note ses appels dans le journal, et deux qui lèvent une exception."""
 
     def addition(a, b):
         journal.append({"a": a, "b": b})
@@ -57,7 +63,10 @@ def outils(journal):
     def casse():
         raise ValueError("boum")
 
-    return {"addition": addition, "casse": casse}
+    def cle_manquante():
+        raise KeyError("clef")
+
+    return {"addition": addition, "casse": casse, "cle_manquante": cle_manquante}
 
 
 def test_direct_answer_makes_a_single_call(outils, journal):
@@ -106,6 +115,7 @@ def test_unknown_tool_sends_a_textual_error_to_the_model(outils):
     assert message["tool_name"] == "inexistant"
     assert isinstance(message["content"], str)
     assert "inexistant" in message["content"]
+    assert message["content"].startswith("Outil inconnu")
 
 
 def test_tool_that_raises_is_handled_like_an_unknown_tool(outils):
@@ -132,3 +142,55 @@ def test_answer_on_the_last_allowed_step_is_returned(outils):
     r, _ = run_agent(QUESTION, "m", outils, chat=chat, max_etapes=3)
     assert r == "4"
     assert len(chat.appels) == 3
+
+
+def test_tool_that_raises_key_error_is_an_error_not_an_unknown_tool(outils):
+    """Un KeyError levé par le code de l'outil est une erreur d'exécution : l'outil existe, il ne doit pas être dit inconnu."""
+    chat = FauxChat(appel_outil("cle_manquante"), texte("Échec."))
+    run_agent(QUESTION, "m", outils, chat=chat)
+    (message,) = messages_outil(chat.appels[1])
+    assert message["content"].startswith("Erreur rencontrée")
+    assert "Outil inconnu" not in message["content"]
+
+
+def test_assistant_messages_keep_their_tool_calls_at_every_round(outils):
+    """Chaque demande d'outil du modèle reste dans la conversation, juste avant son résultat, à chaque tour :
+    sans elle, le modèle ne sait pas ce qu'il a demandé."""
+    premiere = appel_outil("addition", a=2, b=3)
+    seconde = appel_outil("addition", a=4, b=5)
+    chat = FauxChat(premiere, seconde, texte("fini"))
+    run_agent(QUESTION, "m", outils, chat=chat)
+    # Le 3e appel voit : question, 1re demande, 1er résultat, 2e demande, 2e résultat.
+    conversation = chat.appels[2]
+    assert conversation[1] is premiere.message
+    assert conversation[2]["role"] == "tool"
+    assert conversation[3] is seconde.message
+    assert conversation[4]["role"] == "tool"
+
+
+def test_two_tool_calls_in_one_reply_give_two_tool_messages_in_order(outils, journal):
+    """Deux outils demandés dans une même réponse : les deux sont exécutés, et leurs résultats suivent l'ordre demandé."""
+    chat = FauxChat(appels_outils(("addition", {"a": 1, "b": 2}), ("addition", {"a": 3, "b": 4})), texte("fini"))
+    run_agent(QUESTION, "m", outils, chat=chat)
+    assert journal == [{"a": 1, "b": 2}, {"a": 3, "b": 4}]
+    assert messages_outil(chat.appels[1]) == [
+        {"role": "tool", "tool_name": "addition", "content": "3"},
+        {"role": "tool", "tool_name": "addition", "content": "7"},
+    ]
+
+
+def test_max_etapes_one_allows_a_direct_answer(outils):
+    """Avec une seule étape, une réponse directe passe."""
+    chat = FauxChat(texte("5"))
+    r, _ = run_agent(QUESTION, "m", outils, chat=chat, max_etapes=1)
+    assert r == "5"
+    assert len(chat.appels) == 1
+
+
+def test_max_etapes_one_raises_when_a_tool_is_requested(outils, journal):
+    """Avec une seule étape, une demande d'outil lève l'exception après un seul appel, sans exécuter l'outil."""
+    chat = FauxChat(appel_outil("addition", a=1, b=1), texte("jamais atteint"))
+    with pytest.raises(EtapesEpuiseesError):
+        run_agent(QUESTION, "m", outils, chat=chat, max_etapes=1)
+    assert len(chat.appels) == 1
+    assert journal == []
