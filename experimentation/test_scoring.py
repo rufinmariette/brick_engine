@@ -139,3 +139,16 @@ def test_unexpected_alert_costs_its_weight():
 def test_all_poids_in_notes():
     """Tous les champs sur lesquels le modele est évalué sont présents dans notes."""
     assert set(POIDS) == set(notes_par_champ(spec(), spec(), None))
+
+@pytest.mark.parametrize("champ, valeur", [("creux", True), ("pieces_cible", 300), ("pieces_min", 10), ("pieces_max", 500)])
+def test_each_exact_field_costs_exactly_its_weight(champ, valeur):
+    """Un champ comparé tout ou rien (creux, pièces) qui diffère fait perdre exactement son poids."""
+    resultat = score(spec(**{champ: valeur}), spec())
+    assert resultat["niveau2"] == pytest.approx(1 - POIDS[champ])
+    assert resultat["niveau3"] is False
+
+
+def test_one_missing_particularity_gives_partial_credit():
+    """Une particularité sur deux trouvée : recouvrement de 1/2, donc 0,10 × 0,5 de perdu."""
+    attendue = spec(particularites=["porte", "fenetres"])
+    assert score(spec(particularites=["porte"]), attendue)["niveau2"] == pytest.approx(0.95)

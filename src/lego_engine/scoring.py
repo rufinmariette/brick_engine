@@ -71,6 +71,10 @@ def _note_ensemble(obtenus, attendus):
 
 
 
+CHAMPS_EXACTS = ("creux", "pieces_cible", "pieces_min", "pieces_max")
+DIMENSIONS = ("longueur", "largeur", "hauteur")
+
+
 def notes_par_champ(spec, attendu, plages_mm):
     """Retourne une note entre 0 et 1 pour chaque clé de POIDS.
 
@@ -80,33 +84,17 @@ def notes_par_champ(spec, attendu, plages_mm):
     - particularites : _note_ensemble.
     - alertes : 1.0 si spec et attendu ont tous deux des alertes ou tous deux aucune (le texte est ignoré).
     """
-    plages_mm = plages_mm or {}
-    notes = {}
-    for champ in POIDS:
-        if champ == "categorie":
-            notes[champ] = 1.0 if spec.objet.categorie == attendu.objet.categorie else 0.0
-        elif champ == "creux":
-            notes[champ] = 1.0 if spec.creux == attendu.creux else 0.0  # bool
-        elif champ == "pieces_cible":
-            notes[champ] = 1.0 if spec.pieces_cible == attendu.pieces_cible else 0.0  # int
-        elif champ == "pieces_min":
-            notes[champ] = 1.0 if spec.pieces_min == attendu.pieces_min else 0.0  # int
-        elif champ == "pieces_max":
-            notes[champ] = 1.0 if spec.pieces_max == attendu.pieces_max else 0.0  # int
-        elif champ == "longueur":
-            notes[champ] = 1.0 if _dimension_ok(spec.longueur, attendu.longueur, plages_mm.get("longueur")) else 0.0
-        elif champ == "largeur":
-            notes[champ] = 1.0 if _dimension_ok(spec.largeur, attendu.largeur, plages_mm.get("largeur")) else 0.0
-        elif champ == "hauteur":
-            notes[champ] = 1.0 if _dimension_ok(spec.hauteur, attendu.hauteur, plages_mm.get("hauteur")) else 0.0
-        elif champ == "couleurs":
-            notes[champ] = _note_ensemble([couleur.couleur for couleur in spec.couleurs], [couleur.couleur for couleur in attendu.couleurs])
-        elif champ == "particularites":
-            notes[champ] = _note_ensemble(spec.particularites, attendu.particularites)
-        elif champ == "alertes":
-            notes[champ] = 1.0 if (not spec.alertes and not attendu.alertes) or (spec.alertes and attendu.alertes) else 0.0
-    return notes
-
+    plages = plages_mm or {}  # normalisé une seule fois : plus de « if plages_mm is not None » à chaque dimension
+    notes = {"categorie": float(spec.objet.categorie == attendu.objet.categorie)}
+    for champ in CHAMPS_EXACTS:
+        notes[champ] = float(getattr(spec, champ) == getattr(attendu, champ))
+    for dimension in DIMENSIONS:
+        notes[dimension] = float(_dimension_ok(getattr(spec, dimension), getattr(attendu, dimension), plages.get(dimension)))
+    notes["couleurs"] = _note_ensemble([c.couleur for c in spec.couleurs], [c.couleur for c in attendu.couleurs])
+    notes["particularites"] = _note_ensemble(spec.particularites, attendu.particularites)
+    notes["alertes"] = float(bool(spec.alertes) == bool(attendu.alertes))
+    # Dans l'ordre de POIDS ; un champ de POIDS sans note lève KeyError au lieu d'être ignoré.
+    return {champ: notes[champ] for champ in POIDS}
 
 
 def score(spec, attendu, plages_mm=None):
@@ -118,7 +106,6 @@ def score(spec, attendu, plages_mm=None):
     - niveau3 : la réponse est exacte, c'est-à-dire que toutes les notes valent 1.0.
       Évite de tester `niveau2 == 1` : une somme de flottants peut valoir 0.9999999.
     """
-    # TODO(human): assembler les trois niveaux à partir de notes_par_champ et de POIDS.
     notes = notes_par_champ(spec, attendu, plages_mm) if spec is not None else {}
     niv1 = spec is not None
     niv2 = sum(POIDS[champ] * note for champ, note in notes.items())
