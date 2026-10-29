@@ -4,15 +4,14 @@ from pathlib import Path
 from pydantic import BaseModel, ConfigDict, Field, model_validator, ValidationError
 
 class ReponseInvalideError(Exception):
-    pass
+    def __init__(self, message, reponse_brute=None):
+        super().__init__(message)
+        # Le texte exact de la dernière réponse du modèle : sans lui, un échec ne peut pas être analysé.
+        self.reponse_brute = reponse_brute
 
 Unite = Literal["mm", "cm", "m"]
 Categorie = Literal["maison", "tour", "pont", "vehicule", "animal", "autre"]
 Particularite = Literal["toit_pointu", "sommet_crenele", "fenetres", "porte", "arche", "cheminee"]
-Champ = Literal[
-    "objet", "longueur", "largeur", "hauteur", "couleurs",
-    "pieces_cible", "pieces_min", "pieces_max", "creux", "particularites",
-]
 
 
 class _Strict(BaseModel):
@@ -46,7 +45,6 @@ class Specification(_Strict):
     creux: bool | None
     particularites: list[Particularite]
     autres_particularites: list[str]
-    valeurs_inferees: list[Champ]
     alertes: list[str]
 
     @model_validator(mode="after")
@@ -59,12 +57,6 @@ class Specification(_Strict):
                 raise ValueError(f"pieces_cible doit être supérieur ou égal à pieces_min ({self.pieces_min})")
             if self.pieces_max is not None and self.pieces_cible > self.pieces_max:
                 raise ValueError(f"pieces_cible doit être inférieur ou égal à pieces_max ({self.pieces_max})")
-        if len(set(self.valeurs_inferees)) != len(self.valeurs_inferees):
-            raise ValueError("valeurs_inferees ne doit pas contenir de doublon")
-        if self.valeurs_inferees:
-            for champ in self.valeurs_inferees:
-                if getattr(self, champ) in (None, []):
-                    raise ValueError("Une valeur vide ne peut pas etre inférée")
         return self
 
 FILE_PATH = Path(__file__).parent
@@ -86,7 +78,9 @@ def generate_reply(message: str, prompt_version: str = "v1", model="llama3.2:3b"
             return spec, tries
         except ValidationError as e: 
             if tries == max_attempts:
-                raise ReponseInvalideError(f"Réponse invalide après {max_attempts} essais") from e
+                raise ReponseInvalideError(
+                    f"Réponse invalide après {max_attempts} essais", response.message.content
+                ) from e
             messages.append({'role': 'assistant', 'content': response.message.content})
             errors="\n".join(f"{'.'.join(str(partie) for partie in error['loc'])}: {error['msg']}" for error in e.errors())
             messages.append({'role': 'user', 'content': f"Cela a donné l'exception {errors}. Corrige et réponds uniquement avec le JSON complet corrigé."})

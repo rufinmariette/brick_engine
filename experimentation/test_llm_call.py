@@ -1,6 +1,7 @@
 """Tests de Specification et de generate_reply (le modèle ne passe jamais par Ollama ici)."""
 
 import json
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -23,7 +24,6 @@ def donnees(**surcharges):
         "creux": None,
         "particularites": [],
         "autres_particularites": [],
-        "valeurs_inferees": [],
         "alertes": [],
     }
     return {**champs, **surcharges}
@@ -57,35 +57,6 @@ def test_missing_pieces_values_are_not_compared():
     assert spec(pieces_min=100).pieces_min == 100
     assert spec(pieces_cible=50, pieces_max=500).pieces_cible == 50
     assert spec(pieces_cible=900, pieces_min=100).pieces_cible == 900
-
-
-def test_duplicate_valeurs_inferees_raises():
-    """Un champ ne peut pas être déclaré deux fois comme inféré."""
-    with pytest.raises(ValidationError, match="valeurs_inferees"):
-        spec(valeurs_inferees=["hauteur", "hauteur"])
-
-
-def test_inferred_field_that_is_null_raises():
-    """Déclarer comme inféré un champ resté à null est incohérent : il n'y a rien eu à inférer."""
-    with pytest.raises(ValidationError, match="vide"):
-        spec(valeurs_inferees=["hauteur"], hauteur=None)
-
-
-def test_inferred_field_that_is_an_empty_list_raises():
-    """Une liste vide n'est pas une valeur inférée non plus (ici couleurs)."""
-    with pytest.raises(ValidationError, match="vide"):
-        spec(valeurs_inferees=["couleurs"], couleurs=[])
-
-
-def test_inferred_field_with_a_value_is_accepted():
-    """Un champ inféré qui porte une valeur est accepté."""
-    resultat = spec(valeurs_inferees=["hauteur"], hauteur={"valeur": 30, "unite": "cm"})
-    assert resultat.valeurs_inferees == ["hauteur"]
-
-
-def test_inferred_false_is_a_value_not_an_empty_field():
-    """creux=False est une vraie valeur inférée (« non creux ») : elle ne doit pas être prise pour du vide."""
-    assert spec(valeurs_inferees=["creux"], creux=False).creux is False
 
 
 # --- Forme du schéma : ce que le modèle de langage peut ou non renvoyer ---
@@ -220,6 +191,14 @@ def test_always_invalid_stops_after_max_attempts_and_raises():
     assert ERREUR_INVALIDE in str(erreur.value.__cause__)
 
 
+def test_reponse_invalide_carries_the_last_raw_reply():
+    """L'erreur garde le texte brut de la DERNIÈRE réponse du modèle, pour pouvoir l'analyser ensuite."""
+    chat = FauxChat(INVALIDE, TRONQUEE)
+    with pytest.raises(ReponseInvalideError) as erreur:
+        generate_reply("une tour", chat=chat, max_attempts=2)
+    assert erreur.value.reponse_brute == TRONQUEE
+
+
 def test_network_error_is_not_a_reponse_invalide():
     """Une ConnectionError n'est pas convertie en ReponseInvalideError : l'appelant doit pouvoir les distinguer."""
     chat = FauxChat(ConnectionError("ollama injoignable"))
@@ -234,3 +213,28 @@ def test_network_error_is_not_retried_as_a_validation_error():
     with pytest.raises(ConnectionError):
         generate_reply("une tour", chat=chat)
     assert len(chat.appels) == 1
+
+
+# --- Jeu de cas du benchmark : tests/fixtures/cases.jsonl ---
+
+CASES = Path(__file__).parent.parent / "tests" / "fixtures" / "cases.jsonl"
+LIGNES = [(numero, ligne) for numero, ligne in enumerate(CASES.read_text(encoding="utf-8").splitlines(), 1) if ligne.strip()]
+
+
+def test_cases_file_is_not_empty():
+    """Garde-fou : un fichier vide ne donnerait aucun test paramétré, et tout passerait sans rien vérifier."""
+    assert LIGNES
+
+
+@pytest.mark.parametrize("numero, ligne", LIGNES, ids=[f"ligne{n}" for n, _ in LIGNES])
+def test_each_case_line_is_valid_json_with_an_attendu(numero, ligne):
+    """Chaque ligne est un objet JSON valide qui porte un champ « attendu »."""
+    cas = json.loads(ligne)
+    assert isinstance(cas, dict)
+    assert "attendu" in cas
+
+
+@pytest.mark.parametrize("numero, ligne", LIGNES, ids=[f"ligne{n}" for n, _ in LIGNES])
+def test_each_attendu_is_a_valid_specification(numero, ligne):
+    """Le champ « attendu » de chaque cas respecte le schéma et les règles de cohérence de Specification."""
+    Specification.model_validate(json.loads(ligne)["attendu"])
