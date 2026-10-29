@@ -41,6 +41,28 @@ Le banc affiche quatre tableaux :
 3. **Obtenu / attendu par cas** pour les couleurs, particularités et alertes.
 4. **Réponses en échec**, avec le message de validation et la réponse brute du modèle.
 
+## Agent
+
+`lego_engine.agent.run_agent(question, model, outils)` pose une question au modèle et lui laisse appeler des outils
+du catalogue : il boucle jusqu'à une réponse sans demande d'outil, ou jusqu'à `max_etapes` appels au modèle
+(5 par défaut), puis lève `EtapesEpuiseesError`. Il renvoie le couple `(réponse, conversation)`.
+
+- `outils` est un dictionnaire `nom -> fonction`. Les fonctions de `lego_engine.server` (`search_parts`, `get_part`)
+  conviennent : `ollama` en tire le schéma de l'outil, avec la description (le texte avant `Args:`) et les arguments
+  (la section `Args:`). La section `Returns:` n'est pas transmise au modèle.
+- Un outil inconnu ou qui lève une exception n'arrête pas l'agent : le modèle reçoit un message d'erreur textuel.
+- Un résultat de type dict ou liste est envoyé en JSON, les autres avec `str()`.
+
+Pour l'essayer (Ollama, et la base `data/lego.duckdb` ingérée ; à lancer depuis la racine du dépôt) :
+
+```bash
+.venv/bin/python -m scripts.try_agent "Donne-moi l'id d'une pièce carrée" "Explique-moi ce qu'est LEGO"
+.venv/bin/python -m scripts.try_agent --modele llama3.2:3b --max-etapes 3 "Détails de la pièce 3001"
+```
+
+Pour chaque question, le script affiche une ligne par message (rôle, outil, contenu tronqué à 200 caractères),
+puis la réponse. Les points différés sont dans `docs/BACKLOG.md`.
+
 ## Données et serveur MCP
 
 Ingestion du catalogue Rebrickable dans `data/lego.duckdb` : `.venv/bin/python -m lego_engine.ingest`.

@@ -1,0 +1,30 @@
+# Backlog
+
+Points différés, pas encore traités. Chacun dit ce qu'on a constaté et la piste envisagée.
+
+## Données et qualité des spécifications
+
+- **Normalisation des couleurs vers le catalogue.** Le modèle écrit des noms libres (« gris foncé »), alors que
+  `valider_couleurs` n'accepte que le nom exact du catalogue (« Dark Bluish Gray »). Piste : le modèle propose un nom
+  libre, Python le rapproche du catalogue (table de correspondance ou recherche approchée) au lieu de l'imposer
+  dans le schéma, ce qui pèserait près de 200 noms dans le prompt.
+- **Alertes sur informations manquantes.** La règle du prompt ne suffit pas pour `llama3.2:3b` : il n'alerte pas
+  quand une information utile manque. Piste : reformuler la règle, ajouter des exemples, ou détecter le manque
+  côté Python.
+- **Remplacer `valeurs_inferees` par une origine par champ.** Le champ unique a été retiré de `Specification`.
+  Piste : indiquer pour chaque champ s'il est dit, déduit ou absent.
+
+## Agent
+
+- **Embellissement des réponses après un appel d'outil.** Le modèle reformule ou enjolive le résultat de l'outil.
+  Piste : consigne dans le prompt système pour s'en tenir aux données renvoyées.
+- **Appel d'outil inutile malgré la docstring.** Avec `llama3.2:3b`, une question générale (« Explique-moi ce
+  qu'est LEGO ») peut encore déclencher `search_parts`. Piste : précisions dans la description de l'outil (seul
+  le texte avant `Args:` est transmis), ou consigne dans le prompt système.
+
+## Évaluation
+
+- **Résultats holdout de v4.** Les cas 6 et 8 de `cases.jsonl` ne tournent qu'avec `--holdout`
+  (`.venv/bin/python -m scripts.benchmark --holdout`) : à lancer une fois le prompt figé.
+- **Comparaison d'un second modèle.** Le banc accepte `--modele` : lancer v4 avec un autre modèle local et
+  comparer fiabilité (`niveau1`) et précision par champ.
