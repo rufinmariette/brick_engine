@@ -4,8 +4,6 @@ from typing import Any
 
 import ollama
 
-from lego_engine.server import get_part, search_parts
-
 
 class EtapesEpuiseesError(Exception):
     """Le modèle réclame encore un outil alors que max_etapes appels au modèle ont été faits."""
@@ -57,19 +55,3 @@ def run_agent(
             raise EtapesEpuiseesError(f"{etape}/{max_etapes} etapes")
         for tool_call in response.message.tool_calls:
             messages.append({"role": "tool", "tool_name": tool_call.function.name, "content": _executer(outils, tool_call)})
-
-
-if __name__ == "__main__":
-    q1="Donne moi l'id d'une piece carrée"
-    q2="Donne moi les détails de la piece 2335"
-    q3="Explique moi ce qu'est LEGO"
-    questions = [q1, q2, q3]
-    outils: dict[str, Callable[..., Any]] = {search_parts.__name__: search_parts, get_part.__name__: get_part}
-    for q in questions:
-        r, m=run_agent(question=q, model="llama3.2:3b", outils=outils)
-        print("QUESTION")
-        print(q)
-        print("REPONSE")
-        print(r)
-        print("TRACE")
-        print(m)
