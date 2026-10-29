@@ -16,3 +16,5 @@ where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# La racine du dépôt est importable : `scripts.benchmark` et `experimentation.llm_call` se testent comme en ligne de commande.
+pythonpath = ["."]

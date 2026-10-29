@@ -23,18 +23,28 @@ def charger_cas() -> list[dict]:
     return [json.loads(ligne) for ligne in lignes if ligne.strip()]
 
 
-def cle_cache(modele: str, version: str, description: str, max_attempts: int) -> str:
-    # Le texte du prompt (et non son nom) entre dans la clé : modifier v2.txt invalide son cache.
-    prompt = (PROMPTS / f"{version}.txt").read_text(encoding="utf-8")
-    brut = json.dumps([modele, prompt, description, max_attempts], ensure_ascii=False)
+def empreinte_schema() -> str:
+    """Empreinte du schéma imposé au modèle (format=). Les règles du validateur n'y figurent pas : --no-cache."""
+    brut = json.dumps(Specification.model_json_schema(), sort_keys=True)
     return hashlib.sha256(brut.encode("utf-8")).hexdigest()
 
 
-def executer(modele: str, version: str, cas: dict, max_attempts: int = 3) -> dict:
-    """Un appel, ou son résultat en cache. Une erreur réseau n'est PAS attrapée : elle arrête le banc."""
+def cle_cache(modele: str, version: str, description: str, max_attempts: int) -> str:
+    # Le texte du prompt (et non son nom) entre dans la clé : modifier v2.txt invalide son cache.
+    # Le schéma aussi : retirer un champ de Specification ne doit pas faire relire une ancienne réponse.
+    prompt = (PROMPTS / f"{version}.txt").read_text(encoding="utf-8")
+    brut = json.dumps([modele, prompt, description, max_attempts, empreinte_schema()], ensure_ascii=False)
+    return hashlib.sha256(brut.encode("utf-8")).hexdigest()
+
+
+def executer(modele: str, version: str, cas: dict, max_attempts: int = 3, utiliser_cache: bool = True) -> dict:
+    """Un appel, ou son résultat en cache. Une erreur réseau n'est PAS attrapée : elle arrête le banc.
+
+    Avec utiliser_cache=False, le résultat enregistré est ignoré, puis remplacé par le nouveau.
+    """
     CACHE.mkdir(parents=True, exist_ok=True)
     fichier = CACHE / f"{cle_cache(modele, version, cas['description'], max_attempts)}.json"
-    if fichier.exists():
+    if utiliser_cache and fichier.exists():
         return json.loads(fichier.read_text(encoding="utf-8"))
     debut = time.perf_counter()
     try:
@@ -80,6 +90,7 @@ def main() -> None:
     parser.add_argument("--modele", default="llama3.2:3b")
     parser.add_argument("--versions", nargs="+", default=["v4"])
     parser.add_argument("--holdout", action="store_true", help="inclure les cas réservés")
+    parser.add_argument("--no-cache", action="store_true", help="ignorer le cache et le réécrire")
     args = parser.parse_args()
 
     cas_utilises = [c for c in charger_cas() if args.holdout or not c["holdout"]]
@@ -88,7 +99,7 @@ def main() -> None:
     comparaisons = []
     for version in args.versions:
         for cas in cas_utilises:
-            r = executer(args.modele, version, cas)
+            r = executer(args.modele, version, cas, utiliser_cache=not args.no_cache)
             if r["spec"] is None:
                 # Les échecs enregistrés avant l'ajout de reponse_brute n'ont pas cette clé.
                 brute = r.get("reponse_brute")
