@@ -28,3 +28,9 @@ Points différés, pas encore traités. Chacun dit ce qu'on a constaté et la pi
   (`.venv/bin/python -m scripts.benchmark --holdout`) : à lancer une fois le prompt figé.
 - **Comparaison d'un second modèle.** Le banc accepte `--modele` : lancer v4 avec un autre modèle local et
   comparer fiabilité (`niveau1`) et précision par champ.
+
+## Déploiement
+
+- **Adresse du serveur Ollama paramétrable (cours B, Docker).** `OllamaChat` appelle `ollama.chat`, dont le client est
+  créé à l'import et configuré par `OLLAMA_HOST`. Dans un conteneur, l'adresse doit être un paramètre.
+  Piste : injecter un `ollama.Client(host=...)` dans `OllamaChat`.

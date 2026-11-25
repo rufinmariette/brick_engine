@@ -9,14 +9,14 @@ from pathlib import Path
 import pandas as pd
 from pydantic import ValidationError
 
-from experimentation.llm_call import ReponseInvalideError, generate_reply
+from lego_engine.extraction import ReponseInvalideError, generate_reply
 from lego_engine.ollama_chat import OllamaChat
 from lego_engine.scoring import POIDS, notes_par_champ, score
 from lego_engine.specification import Specification
 
 ROOT = Path(__file__).resolve().parent.parent
 CASES = ROOT / "tests" / "fixtures" / "cases.jsonl"
-PROMPTS = ROOT /  "experimentation/prompts"
+PROMPTS = ROOT / "src/lego_engine/prompts"
 CACHE = ROOT / ".cache" / "bench"
 
 

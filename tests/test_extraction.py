@@ -5,7 +5,7 @@ import json
 import pytest
 from pydantic import ValidationError
 
-from experimentation.llm_call import ReponseInvalideError, generate_reply
+from lego_engine.extraction import ReponseInvalideError, generate_reply
 from lego_engine.llm import Reponse
 from lego_engine.specification import Specification
 from tests.fakes import FauxModele

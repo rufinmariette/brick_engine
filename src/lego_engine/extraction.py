@@ -1,3 +1,5 @@
+"""Extrait une Specification d'une demande en texte libre, avec un modèle de conversation."""
+
 from pathlib import Path
 
 from pydantic import ValidationError
@@ -40,11 +42,3 @@ def generate_reply(message: str, modele: ModeleChat, prompt_version: str = "v1",
             messages.append({'role': 'user', 'content': f"Cela a donné l'exception {errors}. Corrige et réponds uniquement avec le JSON complet corrigé."})
     # Inatteignable : la dernière tentative retourne ou lève ReponseInvalideError. Dit à mypy que la boucle ne s'arrête pas là.
     raise AssertionError("generate_reply a quitté la boucle sans résultat ni erreur")
-
-
-if __name__ == "__main__":
-    from lego_engine.ollama_chat import OllamaChat
-
-    result, tries =generate_reply("Un pont qui enjambe 30 cm, assez solide pour supporter une petite voiture.", OllamaChat("llama3.2:3b"), prompt_version="v4")
-    print(result)
-    print(tries)

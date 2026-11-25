@@ -13,10 +13,12 @@ def _vers_ollama(message: Message) -> dict[str, Any]:
 
     Ollama ignore sans erreur une clé qu'il ne connaît pas : un "appels" non traduit disparaît en silence.
     """
-    if not message.get("appels"):
-        return dict(message)
-    tools_calls = [{"function": {"name": appel.nom, "arguments": appel.arguments}} for appel in message["appels"]]
-    return {"role": message["role"], "content": message["content"], "tool_calls": tools_calls}
+    traduit: dict[str, Any] = {"role": message["role"], "content": message["content"]}
+    if "tool_name" in message:
+        traduit["tool_name"] = message["tool_name"]
+    if message.get("appels"):
+        traduit["tool_calls"] = [{"function": {"name": appel.nom, "arguments": appel.arguments}} for appel in message["appels"]]
+    return traduit
 
 
 def _depuis_ollama(reponse: ollama.ChatResponse) -> Reponse:

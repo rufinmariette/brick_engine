@@ -8,6 +8,11 @@ from lego_engine.llm import AppelOutil, Message, ModeleChat
 class EtapesEpuiseesError(Exception):
     """Le modèle réclame encore un outil alors que max_etapes appels au modèle ont été faits."""
 
+    def __init__(self, message: str, messages: list[Message]) -> None:
+        super().__init__(message)
+        # La conversation jusqu'à la dernière demande d'outil : sans elle, un agent qui boucle ne peut pas être analysé.
+        self.messages = messages
+
 
 def _en_texte(resultat: Any) -> str:
     """Le résultat d'un outil tel que le modèle le lit : du JSON pour un dict ou une liste, str() sinon."""
@@ -51,6 +56,6 @@ def run_agent(
         if not reponse.appels:
             return reponse.texte, messages
         if etape == max_etapes:
-            raise EtapesEpuiseesError(f"{etape}/{max_etapes} etapes")
+            raise EtapesEpuiseesError(f"{etape}/{max_etapes} etapes", messages)
         for tool_call in reponse.appels:
             messages.append({"role": "tool", "tool_name": tool_call.nom, "content": _executer(outils, tool_call)})

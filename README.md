@@ -17,7 +17,7 @@ uv venv .venv && uv pip install -p .venv/bin/python -e '.[dev]'
 .venv/bin/pytest -m integration      # seulement les tests qui appellent le vrai Ollama (llama3.2:3b)
 .venv/bin/pytest tests/test_cases.py # un fichier
 .venv/bin/ruff check .               # style
-.venv/bin/mypy src scripts experimentation tests
+.venv/bin/mypy                       # types (dossiers dans pyproject.toml)
 ```
 
 ## Benchmark
@@ -27,7 +27,7 @@ Mesure un prompt sur les cas de `tests/fixtures/cases.jsonl`. Il demande Ollama 
 
 ```bash
 .venv/bin/python -m scripts.benchmark                      # prompt v4 (défaut)
-.venv/bin/python -m scripts.benchmark --versions v3 v4     # comparer des prompts (experimentation/prompts/)
+.venv/bin/python -m scripts.benchmark --versions v3 v4     # comparer des prompts (src/lego_engine/prompts/)
 .venv/bin/python -m scripts.benchmark --holdout            # inclure les cas réservés
 .venv/bin/python -m scripts.benchmark --no-cache           # ignorer le cache et le réécrire
 ```

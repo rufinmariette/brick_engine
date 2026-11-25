@@ -111,6 +111,19 @@ def test_too_many_steps_raises_after_exactly_max_etapes_calls(outils):
     assert len(modele.appels) == 3
 
 
+def test_the_exception_carries_the_whole_conversation(outils):
+    """Un agent qui boucle est le cas où il faut lire la trace : l'exception la porte, dernière demande comprise."""
+    modele = FauxModele(appel_outil("addition", a=1, b=1), appel_outil("addition", a=2, b=2))
+    with pytest.raises(EtapesEpuiseesError) as erreur:
+        run_agent(QUESTION, modele, outils, max_etapes=2)
+    assert erreur.value.messages == [
+        {"role": "user", "content": QUESTION},
+        {"role": "assistant", "content": "", "appels": [AppelOutil("addition", {"a": 1, "b": 1})]},
+        {"role": "tool", "tool_name": "addition", "content": "2"},
+        {"role": "assistant", "content": "", "appels": [AppelOutil("addition", {"a": 2, "b": 2})]},
+    ]
+
+
 def test_answer_on_the_last_allowed_step_is_returned(outils):
     """Répondre à la dernière étape autorisée n'est pas une erreur : la limite ne coupe qu'un appel de trop."""
     modele = FauxModele(appel_outil("addition", a=1, b=1), appel_outil("addition", a=2, b=2), Reponse("4"))

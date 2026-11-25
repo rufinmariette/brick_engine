@@ -5,7 +5,7 @@ import json
 import pytest
 from pydantic import BaseModel
 
-from experimentation.llm_call import ReponseInvalideError
+from lego_engine.extraction import ReponseInvalideError
 from lego_engine.specification import Specification
 from scripts import benchmark
 

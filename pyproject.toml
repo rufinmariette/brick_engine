@@ -14,9 +14,13 @@ dev = ["pytest>=8", "ruff", "mypy", "pandas-stubs"]
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+# Lus par lego_engine.extraction : sans cette ligne, une installation non éditable ne les contient pas.
+lego_engine = ["prompts/*.txt"]
+
 [tool.pytest.ini_options]
-testpaths = ["tests", "experimentation"]
-# La racine du dépôt est importable : `scripts.benchmark` et `experimentation.llm_call` se testent comme en ligne de commande.
+testpaths = ["tests"]
+# La racine du dépôt est importable : les tests importent `scripts.*` et `tests.fakes`.
 pythonpath = ["."]
 markers = ["integration: appelle le vrai Ollama, exclu par défaut (pytest -m integration pour les lancer)"]
 # Un -m donné en ligne de commande remplace celui-ci.
@@ -31,6 +35,7 @@ select = ["E4", "E7", "E9", "F", "I", "B"]
 
 [tool.mypy]
 python_version = "3.11"
-# Les modules se nomment lego_engine.* (depuis src) et experimentation.* / scripts.* (depuis la racine).
+files = ["src", "scripts", "experimentation", "tests"]
+# Les modules se nomment lego_engine.* (depuis src) et scripts.* / experimentation.* / tests.* (depuis la racine).
 mypy_path = ["src", "."]
 explicit_package_bases = true

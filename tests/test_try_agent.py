@@ -93,7 +93,7 @@ def faux_agent(monkeypatch):
     def run_agent(question, modele, outils, **kwargs):
         appels.append({"question": question, "modele": modele, "outils": outils, **kwargs})
         if question == "trop long":
-            raise EtapesEpuiseesError("5/5 etapes")
+            raise EtapesEpuiseesError("5/5 etapes", [])
         return f"réponse à {question}", [{"role": "user", "content": question}]
 
     monkeypatch.setattr(try_agent, "run_agent", run_agent)

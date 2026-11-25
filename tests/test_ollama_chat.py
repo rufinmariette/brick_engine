@@ -30,6 +30,12 @@ def test_message_without_tool_call_is_unchanged():
     assert ollama.Message.model_validate(resultat).tool_name == "addition"
 
 
+def test_assistant_message_without_calls_has_no_tool_key():
+    """Une réponse finale (appels vide) part sans appels ni tool_calls : on ne compte pas sur Ollama pour les ignorer."""
+    message = {"role": "assistant", "content": "La somme est 5.", "appels": []}
+    assert _vers_ollama(message) == {"role": "assistant", "content": "La somme est 5."}
+
+
 def test_assistant_tool_calls_survive_the_conversion():
     """Les outils demandés sont encore là une fois le message relu par ollama.Message, qui ignore les clés inconnues."""
     message = {"role": "assistant", "content": "tool call", "appels": [AppelOutil("addition", {"a": 2, "b": 3}), AppelOutil("division", {"a": 4, "b": 1})]}
