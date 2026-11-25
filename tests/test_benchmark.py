@@ -5,7 +5,8 @@ import json
 import pytest
 from pydantic import BaseModel
 
-from experimentation.llm_call import ReponseInvalideError, Specification
+from experimentation.llm_call import ReponseInvalideError
+from lego_engine.specification import Specification
 from scripts import benchmark
 
 CAS = {"description": "une tour"}
@@ -39,7 +40,7 @@ def banc(tmp_path, monkeypatch):
 
     appels = []
 
-    def faux_generate_reply(description, prompt_version, model, max_attempts):
+    def faux_generate_reply(description, modele, prompt_version, max_attempts):
         appels.append(description)
         return une_specification(), 1
 
@@ -81,7 +82,7 @@ def test_no_cache_calls_the_model_again_and_overwrites(banc):
 
 def test_failed_reply_is_cached_with_its_raw_text(banc, monkeypatch):
     """Un échec enregistre spec=None et le texte brut de la dernière réponse du modèle."""
-    def toujours_invalide(description, prompt_version, model, max_attempts):
+    def toujours_invalide(description, modele, prompt_version, max_attempts):
         raise ReponseInvalideError("échec", '{"alertes": ["perte de poids"]')
 
     monkeypatch.setattr(benchmark, "generate_reply", toujours_invalide)

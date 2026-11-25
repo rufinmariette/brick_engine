@@ -2,8 +2,8 @@
 
 import pytest
 
-from experimentation.llm_call import Specification
 from lego_engine.scoring import POIDS, notes_par_champ, score
+from lego_engine.specification import Specification
 
 
 def donnees(**surcharges):

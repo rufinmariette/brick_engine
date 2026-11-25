@@ -1,18 +1,16 @@
 """Tests de scripts.try_agent : la trace lisible de la conversation d'un agent."""
 
-from types import SimpleNamespace
-
 import pytest
 
 from lego_engine.agent import EtapesEpuiseesError
+from lego_engine.llm import AppelOutil
 from scripts import try_agent
 from scripts.try_agent import LARGEUR_MAX, formater_message, tronquer
 
 
 def assistant_avec_appel(nom, **arguments):
-    """Un message d'assistant tel qu'ollama le renvoie : un objet, avec des tool_calls."""
-    appel = SimpleNamespace(function=SimpleNamespace(name=nom, arguments=arguments))
-    return SimpleNamespace(role="assistant", content="", tool_calls=[appel])
+    """Un message d'assistant de l'historique de run_agent, qui demande un outil."""
+    return {"role": "assistant", "content": "", "appels": [AppelOutil(nom, arguments)]}
 
 
 def test_short_text_is_unchanged():
@@ -52,17 +50,17 @@ def test_tool_message_line_shows_the_tool_name():
     assert '{"rows": []}' in ligne
 
 
-def test_assistant_object_shows_the_requested_tool_and_its_arguments():
-    """Un message d'assistant est un objet, pas un dict : la ligne montre l'outil demandé et ses arguments."""
+def test_assistant_message_shows_the_requested_tool_and_its_arguments():
+    """La ligne d'un message d'assistant montre l'outil demandé et ses arguments."""
     ligne = formater_message(assistant_avec_appel("search_parts", keyword="square"))
     assert "assistant" in ligne
     assert "search_parts" in ligne
     assert "square" in ligne
 
 
-def test_assistant_object_without_tool_calls_shows_its_content():
+def test_assistant_message_without_tool_calls_shows_its_content():
     """Une réponse finale de l'assistant montre son texte."""
-    message = SimpleNamespace(role="assistant", content="La pièce 3003.", tool_calls=None)
+    message = {"role": "assistant", "content": "La pièce 3003.", "appels": []}
     assert "La pièce 3003." in formater_message(message)
 
 
@@ -81,12 +79,10 @@ def test_line_is_a_single_line_with_truncated_content():
     ],
 )
 def test_line_is_not_a_raw_repr(message):
-    """La trace ne montre jamais le repr d'un message : ni « role=… », ni dict Python, ni nom de classe."""
+    """La trace ne montre jamais le repr d'un message : ni dict Python, ni nom de classe."""
     ligne = formater_message(message)
-    assert "role=" not in ligne
-    assert "tool_calls=" not in ligne
+    assert "AppelOutil(" not in ligne
     assert "'role'" not in ligne
-    assert "namespace(" not in ligne
 
 
 @pytest.fixture
@@ -94,8 +90,8 @@ def faux_agent(monkeypatch):
     """Remplace run_agent : note ses appels, renvoie une réponse et une conversation, ou lève s'il le faut."""
     appels = []
 
-    def run_agent(question, model, outils, **kwargs):
-        appels.append({"question": question, "model": model, "outils": outils, **kwargs})
+    def run_agent(question, modele, outils, **kwargs):
+        appels.append({"question": question, "modele": modele, "outils": outils, **kwargs})
         if question == "trop long":
             raise EtapesEpuiseesError("5/5 etapes")
         return f"réponse à {question}", [{"role": "user", "content": question}]
@@ -108,7 +104,7 @@ def test_each_question_is_asked_with_the_server_tools(faux_agent):
     """Chaque question en argument est posée à l'agent, avec search_parts et get_part, le modèle et la limite choisis."""
     try_agent.main(["--modele", "autre", "--max-etapes", "2", "Q1", "Q2"])
     assert [a["question"] for a in faux_agent] == ["Q1", "Q2"]
-    assert faux_agent[0]["model"] == "autre"
+    assert faux_agent[0]["modele"].modele == "autre"
     assert faux_agent[0]["max_etapes"] == 2
     assert set(faux_agent[0]["outils"]) == {"search_parts", "get_part"}
 

@@ -18,6 +18,9 @@ where = ["src"]
 testpaths = ["tests", "experimentation"]
 # La racine du dépôt est importable : `scripts.benchmark` et `experimentation.llm_call` se testent comme en ligne de commande.
 pythonpath = ["."]
+markers = ["integration: appelle le vrai Ollama, exclu par défaut (pytest -m integration pour les lancer)"]
+# Un -m donné en ligne de commande remplace celui-ci.
+addopts = "-m 'not integration'"
 
 [tool.ruff]
 target-version = "py311"

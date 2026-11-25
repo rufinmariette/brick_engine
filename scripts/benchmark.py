@@ -9,8 +9,10 @@ from pathlib import Path
 import pandas as pd
 from pydantic import ValidationError
 
-from experimentation.llm_call import ReponseInvalideError, Specification, generate_reply
+from experimentation.llm_call import ReponseInvalideError, generate_reply
+from lego_engine.ollama_chat import OllamaChat
 from lego_engine.scoring import POIDS, notes_par_champ, score
+from lego_engine.specification import Specification
 
 ROOT = Path(__file__).resolve().parent.parent
 CASES = ROOT / "tests" / "fixtures" / "cases.jsonl"
@@ -24,7 +26,7 @@ def charger_cas() -> list[dict]:
 
 
 def empreinte_schema() -> str:
-    """Empreinte du schéma imposé au modèle (format=). Les règles du validateur n'y figurent pas : --no-cache."""
+    """Empreinte du schéma imposé au modèle (schema=). Les règles du validateur n'y figurent pas : --no-cache."""
     brut = json.dumps(Specification.model_json_schema(), sort_keys=True)
     return hashlib.sha256(brut.encode("utf-8")).hexdigest()
 
@@ -49,7 +51,7 @@ def executer(modele: str, version: str, cas: dict, max_attempts: int = 3, utilis
     debut = time.perf_counter()
     try:
         spec, essais = generate_reply(
-            cas["description"], prompt_version=version, model=modele, max_attempts=max_attempts
+            cas["description"], OllamaChat(modele), prompt_version=version, max_attempts=max_attempts
         )
         resultat = {"spec": spec.model_dump(), "tentatives": essais}
     except ReponseInvalideError as erreur:

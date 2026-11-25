@@ -14,6 +14,7 @@ uv venv .venv && uv pip install -p .venv/bin/python -e '.[dev]'
 
 ```bash
 .venv/bin/pytest -q                  # tout, hors-ligne : aucun appel à Ollama
+.venv/bin/pytest -m integration      # seulement les tests qui appellent le vrai Ollama (llama3.2:3b)
 .venv/bin/pytest tests/test_cases.py # un fichier
 .venv/bin/ruff check .               # style
 .venv/bin/mypy src scripts experimentation tests
@@ -43,10 +44,11 @@ Le banc affiche quatre tableaux :
 
 ## Agent
 
-`lego_engine.agent.run_agent(question, model, outils)` pose une question au modèle et lui laisse appeler des outils
+`lego_engine.agent.run_agent(question, modele, outils)` pose une question au modèle et lui laisse appeler des outils
 du catalogue : il boucle jusqu'à une réponse sans demande d'outil, ou jusqu'à `max_etapes` appels au modèle
 (5 par défaut), puis lève `EtapesEpuiseesError`. Il renvoie le couple `(réponse, conversation)`.
 
+- `modele` est un `ModeleChat` (`lego_engine.llm`), par exemple `OllamaChat("llama3.2:3b")` (`lego_engine.ollama_chat`).
 - `outils` est un dictionnaire `nom -> fonction`. Les fonctions de `lego_engine.server` (`search_parts`, `get_part`)
   conviennent : `ollama` en tire le schéma de l'outil, avec la description (le texte avant `Args:`) et les arguments
   (la section `Args:`). La section `Returns:` n'est pas transmise au modèle.

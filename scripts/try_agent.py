@@ -9,6 +9,8 @@ from collections.abc import Callable, Sequence
 from typing import Any
 
 from lego_engine.agent import EtapesEpuiseesError, run_agent
+from lego_engine.llm import Message
+from lego_engine.ollama_chat import OllamaChat
 from lego_engine.server import get_part, search_parts
 
 LARGEUR_MAX = 200
@@ -23,22 +25,13 @@ def tronquer(texte: str, largeur: int = LARGEUR_MAX) -> str:
     return texte[: largeur - 1] + "…"
 
 
-def _champ(message: Any, nom: str) -> Any:
-    """Lit un champ d'un message : un dict (user, tool) ou un objet (réponse de l'assistant)."""
-    if isinstance(message, dict):
-        return message.get(nom)
-    return getattr(message, nom, None)
-
-
-def formater_message(message: Any) -> str:
+def formater_message(message: Message) -> str:
     """Une ligne « rôle | outil | contenu » : l'outil est celui qui répond (tool) ou que l'assistant demande."""
-    outil = _champ(message, "tool_name") or ""
-    appels = _champ(message, "tool_calls") or []
+    outil = message.get("tool_name", "")
+    appels = message.get("appels", [])
     if appels:
-        outil = ", ".join(
-            f"{appel.function.name}({json.dumps(dict(appel.function.arguments), ensure_ascii=False)})" for appel in appels
-        )
-    return f"{_champ(message, 'role') or '?':<9}| {tronquer(outil, LARGEUR_OUTIL):<{LARGEUR_OUTIL}}| {tronquer(_champ(message, 'content') or '')}"
+        outil = ", ".join(f"{appel.nom}({json.dumps(appel.arguments, ensure_ascii=False)})" for appel in appels)
+    return f"{message['role']:<9}| {tronquer(outil, LARGEUR_OUTIL):<{LARGEUR_OUTIL}}| {tronquer(message['content'])}"
 
 
 def main(argv: Sequence[str] | None = None) -> None:
@@ -52,7 +45,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     for question in args.questions:
         print(f"\n=== {question}")
         try:
-            reponse, messages = run_agent(question, args.modele, outils, max_etapes=args.max_etapes)
+            reponse, messages = run_agent(question, OllamaChat(args.modele), outils, max_etapes=args.max_etapes)
         except EtapesEpuiseesError as erreur:
             print(f"Échec : le modèle réclame encore un outil ({erreur})")
             continue

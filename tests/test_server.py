@@ -60,7 +60,7 @@ def test_connection_is_read_only(db, monkeypatch):
 
 
 def test_tools_are_exposed_with_a_description(db):
-    """Les quatre outils sont exposés, chacun avec la description que Claude lira pour décider de l'appeler."""
+    """Les quatre outils sont exposés, chacun avec la description que le client lira pour décider de l'appeler."""
     tools = list_tools(db)
     assert {t.name for t in tools} == {"search_parts", "get_part", "list_colors", "find_color"}
     assert all(t.description for t in tools)

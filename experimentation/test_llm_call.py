@@ -1,12 +1,14 @@
 """Tests de Specification et de generate_reply (le modèle ne passe jamais par Ollama ici)."""
 
 import json
-from types import SimpleNamespace
 
 import pytest
 from pydantic import ValidationError
 
-from experimentation.llm_call import ReponseInvalideError, Specification, generate_reply
+from experimentation.llm_call import ReponseInvalideError, generate_reply
+from lego_engine.llm import Reponse
+from lego_engine.specification import Specification
+from tests.fakes import FauxModele
 
 
 def donnees(**surcharges):
@@ -96,25 +98,7 @@ def test_missing_field_raises():
         Specification(**brut)
 
 
-# --- generate_reply : boucle de nouvelles tentatives, avec un faux chat scripté ---
-
-
-class FauxChat:
-    """Remplace ollama.chat : renvoie ou lève, dans l'ordre, ce qu'on lui a scripté, et garde les appels."""
-
-    def __init__(self, *reponses):
-        self.reponses = list(reponses)
-        self.appels = []
-        self.arguments = []
-
-    def __call__(self, model, messages, **kwargs):
-        # generate_reply modifie la même liste entre deux appels : on en garde une copie à chaque appel.
-        self.appels.append(list(messages))
-        self.arguments.append(kwargs)
-        reponse = self.reponses.pop(0)
-        if isinstance(reponse, Exception):
-            raise reponse
-        return SimpleNamespace(message=SimpleNamespace(content=reponse))
+# --- generate_reply : boucle de nouvelles tentatives, avec un faux modèle scripté ---
 
 
 VALIDE = json.dumps(donnees())
@@ -127,88 +111,88 @@ TRONQUEE = VALIDE[: len(VALIDE) // 2]
 
 def test_valid_reply_makes_a_single_call_and_returns_the_specification():
     """Une réponse valide du premier coup : un seul appel, et la Specification est renvoyée."""
-    chat = FauxChat(VALIDE)
-    resultat, essais = generate_reply("une tour", chat=chat)
-    assert len(chat.appels) == 1
+    modele = FauxModele(Reponse(VALIDE))
+    resultat, essais = generate_reply("une tour", modele)
+    assert len(modele.appels) == 1
     assert essais == 1
     assert resultat == Specification(**donnees())
 
 
 def test_invalid_then_valid_retries_once_and_sends_the_error_back():
     """Invalide puis valide : deux appels, et le deuxième contient l'erreur de validation du premier."""
-    chat = FauxChat(INVALIDE, VALIDE)
-    resultat, essais = generate_reply("une tour", chat=chat)
-    assert len(chat.appels) == 2
+    modele = FauxModele(Reponse(INVALIDE), Reponse(VALIDE))
+    resultat, essais = generate_reply("une tour", modele)
+    assert len(modele.appels) == 2
     assert essais == 2
     assert resultat == Specification(**donnees())
     # On ne regarde que les messages ajoutés à la reprise : le prompt système, lui, peut citer pieces_min.
-    ajoutes = chat.appels[1][len(chat.appels[0]):]
+    ajoutes = modele.appels[1][len(modele.appels[0]):]
     assert any(ERREUR_INVALIDE in m["content"] for m in ajoutes)
 
 
 def test_retry_ends_with_a_user_message():
     """À la reprise, le dernier message envoyé est celui du rôle user qui demande la correction."""
-    chat = FauxChat(INVALIDE, VALIDE)
-    generate_reply("une tour", chat=chat)
-    assert chat.appels[1][-1]["role"] == "user"
+    modele = FauxModele(Reponse(INVALIDE), Reponse(VALIDE))
+    generate_reply("une tour", modele)
+    assert modele.appels[1][-1]["role"] == "user"
 
 
 def test_every_call_sends_the_schema_and_temperature_zero():
-    """Chaque appel, reprises comprises, transmet le schéma (format) et la température 0 à ollama.chat."""
-    chat = FauxChat(INVALIDE, VALIDE)
-    generate_reply("une tour", chat=chat)
-    assert len(chat.arguments) == 2
-    for arguments in chat.arguments:
-        assert arguments["format"] == Specification.model_json_schema()
-        assert arguments["options"]["temperature"] == 0
+    """Chaque appel, reprises comprises, transmet le schéma et la température 0 au modèle."""
+    modele = FauxModele(Reponse(INVALIDE), Reponse(VALIDE))
+    generate_reply("une tour", modele)
+    assert len(modele.arguments) == 2
+    for arguments in modele.arguments:
+        assert arguments["schema"] == Specification.model_json_schema()
+        assert arguments["temperature"] == 0
 
 
 def test_truncated_json_is_a_validation_error_and_triggers_a_retry():
     """Un JSON coupé en plein milieu est traité comme une erreur de validation : on réessaie."""
-    chat = FauxChat(TRONQUEE, VALIDE)
-    resultat, essais = generate_reply("une tour", chat=chat)
+    modele = FauxModele(Reponse(TRONQUEE), Reponse(VALIDE))
+    resultat, essais = generate_reply("une tour", modele)
     assert essais == 2
     assert resultat == Specification(**donnees())
 
 
 def test_truncated_json_every_time_raises_reponse_invalide_caused_by_a_validation_error():
     """Toujours tronqué : ReponseInvalideError, dont la cause est une ValidationError (pas un décodage JSON)."""
-    chat = FauxChat(TRONQUEE, TRONQUEE)
+    modele = FauxModele(Reponse(TRONQUEE), Reponse(TRONQUEE))
     with pytest.raises(ReponseInvalideError) as erreur:
-        generate_reply("une tour", chat=chat, max_attempts=2)
-    assert len(chat.appels) == 2
+        generate_reply("une tour", modele, max_attempts=2)
+    assert len(modele.appels) == 2
     assert isinstance(erreur.value.__cause__, ValidationError)
 
 
 def test_always_invalid_stops_after_max_attempts_and_raises():
     """Toujours invalide : exactement max_attempts appels, puis ReponseInvalideError qui garde la dernière cause."""
-    chat = FauxChat(INVALIDE, INVALIDE, INVALIDE, INVALIDE)
+    modele = FauxModele(Reponse(INVALIDE), Reponse(INVALIDE), Reponse(INVALIDE), Reponse(INVALIDE))
     with pytest.raises(ReponseInvalideError) as erreur:
-        generate_reply("une tour", chat=chat, max_attempts=3)
-    assert len(chat.appels) == 3
+        generate_reply("une tour", modele, max_attempts=3)
+    assert len(modele.appels) == 3
     assert isinstance(erreur.value.__cause__, ValidationError)
     assert ERREUR_INVALIDE in str(erreur.value.__cause__)
 
 
 def test_reponse_invalide_carries_the_last_raw_reply():
     """L'erreur garde le texte brut de la DERNIÈRE réponse du modèle, pour pouvoir l'analyser ensuite."""
-    chat = FauxChat(INVALIDE, TRONQUEE)
+    modele = FauxModele(Reponse(INVALIDE), Reponse(TRONQUEE))
     with pytest.raises(ReponseInvalideError) as erreur:
-        generate_reply("une tour", chat=chat, max_attempts=2)
+        generate_reply("une tour", modele, max_attempts=2)
     assert erreur.value.reponse_brute == TRONQUEE
 
 
 def test_network_error_is_not_a_reponse_invalide():
     """Une ConnectionError n'est pas convertie en ReponseInvalideError : l'appelant doit pouvoir les distinguer."""
-    chat = FauxChat(ConnectionError("ollama injoignable"))
+    modele = FauxModele(ConnectionError("ollama injoignable"))
     with pytest.raises(ConnectionError) as erreur:
-        generate_reply("une tour", chat=chat)
+        generate_reply("une tour", modele)
     assert not isinstance(erreur.value, ReponseInvalideError)
 
 
 def test_network_error_is_not_retried_as_a_validation_error():
     """Une erreur réseau remonte telle quelle dès le premier appel : réessayer n'y changerait rien."""
-    chat = FauxChat(ConnectionError("ollama injoignable"), VALIDE)
+    modele = FauxModele(ConnectionError("ollama injoignable"), Reponse(VALIDE))
     with pytest.raises(ConnectionError):
-        generate_reply("une tour", chat=chat)
-    assert len(chat.appels) == 1
+        generate_reply("une tour", modele)
+    assert len(modele.appels) == 1

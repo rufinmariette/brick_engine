@@ -5,8 +5,8 @@ from pathlib import Path
 
 import pytest
 
-from experimentation.llm_call import Specification
 from lego_engine.scoring import UNITES_EN_MM
+from lego_engine.specification import Specification
 
 CASES = Path(__file__).parent / "fixtures" / "cases.jsonl"
 LIGNES = [(numero, ligne) for numero, ligne in enumerate(CASES.read_text(encoding="utf-8").splitlines(), 1) if ligne.strip()]
