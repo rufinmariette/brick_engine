@@ -34,3 +34,12 @@ Points différés, pas encore traités. Chacun dit ce qu'on a constaté et la pi
 - **Adresse du serveur Ollama paramétrable (cours B, Docker).** `OllamaChat` appelle `ollama.chat`, dont le client est
   créé à l'import et configuré par `OLLAMA_HOST`. Dans un conteneur, l'adresse doit être un paramètre.
   Piste : injecter un `ollama.Client(host=...)` dans `OllamaChat`.
+- **Dépendances de prod et d'expérimentation mélangées.** `pandas` (`scripts/benchmark.py`) et `tiktoken`
+  (`experimentation/tokenizer.py`) sont dans `dependencies`, donc dans l'image, alors que ni `scripts/` ni
+  `experimentation/` n'y sont copiés. Piste : les déplacer dans des groupes distincts (`bench`, `experimentation`).
+- **Vulnérabilités de l'image de base.** Docker Scout signale des vulnérabilités « high » dans
+  `python:3.11-slim-bookworm`. Piste : `docker scout cves lego-engine:dev`, puis une base plus récente ou plus réduite.
+- **Ollama exposé sur 0.0.0.0.** Le prérequis du README le rend joignable depuis tout le réseau.
+  Piste : `OLLAMA_HOST` sur l'adresse du pont Docker (`docker0`, souvent `172.17.0.1`), seule utile aux conteneurs.
+- **Pas de healthcheck sur `db`.** `app` peut démarrer avant que Postgres accepte les connexions.
+  Piste : `healthcheck` avec `pg_isready` sur `db`, et `depends_on: db: condition: service_healthy` sur `app`.
