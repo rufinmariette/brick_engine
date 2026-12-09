@@ -9,6 +9,8 @@ On va utiliser Docker et aucun cloud. Pas d'accès à mon compte gcloud connect�
 Toute modification passe par des tests.
 Mon but est également d'apprendre en réalisant ce projet: avant de modifier plus d’un fichier, propose un plan et attends mon accord ; explique chaque choix de conception en 3 lignes ; n’écris pas les tests à ma place sauf demande.
 
+Nettoyage de fin de cours : commits libres (petits, sans mention d'IA), et aucun TODO à me laisser.
+
 ## Commandes
 
 - Installation : `uv venv .venv && uv pip install -p .venv/bin/python -e '.[dev]'`
