@@ -69,3 +69,45 @@ puis la réponse. Les points différés sont dans `docs/BACKLOG.md`.
 
 Ingestion du catalogue Rebrickable dans `data/lego.duckdb` : `.venv/bin/python -m lego_engine.ingest`.
 Serveur MCP en lecture seule sur ce catalogue : voir `CLAUDE.md`.
+
+## Docker
+
+L'image contient les dépendances de prod et `src/` ; `scripts/`, `tests/` et `data/` n'y sont pas.
+
+```bash
+docker build -t lego-engine:dev .
+
+# data/ monté en lecture seule (la base doit être ingérée sur l'hôte)
+docker run --rm -v "$PWD/data:/app/data:ro" lego-engine:dev \
+  python -c "from lego_engine.server import get_part; print(get_part('3001'))"
+
+# Serveur MCP en stdio : -i garde l'entrée standard ouverte
+docker run --rm -i -v "$PWD/data:/app/data:ro" lego-engine:dev python -m lego_engine.server
+```
+
+Compose lance `db` (Postgres + pgvector) et `app`. Le mot de passe de la base est lu dans `.env` :
+`cp .env.example .env`, puis renseigner `POSTGRES_PASSWORD`.
+
+```bash
+docker compose up -d     # démarre (construit l'image si besoin)
+docker compose down      # arrête et supprime les conteneurs ; le volume pgdata est gardé
+docker compose down -v   # supprime aussi le volume pgdata : la base est perdue
+```
+
+**Prérequis Ollama.** Ollama tourne sur l'hôte ; le conteneur `app` le joint via `host.docker.internal`.
+Par défaut Ollama n'écoute que sur `127.0.0.1`, injoignable depuis un conteneur. Pour qu'il écoute partout :
+
+```bash
+sudo systemctl edit ollama
+# ajouter :
+#   [Service]
+#   Environment="OLLAMA_HOST=0.0.0.0"
+sudo systemctl restart ollama
+```
+
+Ollama est alors joignable depuis tout le réseau, sans authentification. Pour revenir à la configuration d'origine :
+
+```bash
+sudo systemctl revert ollama
+sudo systemctl restart ollama
+```
