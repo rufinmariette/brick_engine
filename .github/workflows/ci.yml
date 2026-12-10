@@ -7,8 +7,9 @@ jobs:
   inspect:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: ls -la
       - run: python --version
       - run: which uv docker ollama
+        continue-on-error: true
       - run: ls data/
