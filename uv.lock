@@ -622,7 +622,7 @@ dependencies = [
     { name = "tiktoken" },
 ]
 
-[package.optional-dependencies]
+[package.dev-dependencies]
 dev = [
     { name = "mypy" },
     { name = "pandas-stubs" },
@@ -634,16 +634,19 @@ dev = [
 requires-dist = [
     { name = "duckdb", specifier = ">=1.1" },
     { name = "mcp", specifier = ">=2.3,<3" },
-    { name = "mypy", marker = "extra == 'dev'" },
     { name = "ollama" },
     { name = "pandas" },
-    { name = "pandas-stubs", marker = "extra == 'dev'" },
     { name = "pydantic" },
-    { name = "pytest", marker = "extra == 'dev'", specifier = ">=8" },
-    { name = "ruff", marker = "extra == 'dev'" },
     { name = "tiktoken" },
 ]
-provides-extras = ["dev"]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "mypy" },
+    { name = "pandas-stubs" },
+    { name = "pytest", specifier = ">=8" },
+    { name = "ruff" },
+]
 
 [[package]]
 name = "librt"
