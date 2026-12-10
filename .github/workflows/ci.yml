@@ -8,8 +8,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - run: ls -la
-      - run: python --version
-      - run: which uv docker ollama
-        continue-on-error: true
-      - run: ls data/
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+        with:
+          enable-cache: true
+      - run: uv sync --locked --no-dev --no-install-project
+      - run: uv run ruff check
+      - run: uv run ruff format
+      - run: uv run ruff mypy
+      - run: uv run ruff pytest
