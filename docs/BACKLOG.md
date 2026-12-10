@@ -43,3 +43,5 @@ Points différés, pas encore traités. Chacun dit ce qu'on a constaté et la pi
   Piste : `OLLAMA_HOST` sur l'adresse du pont Docker (`docker0`, souvent `172.17.0.1`), seule utile aux conteneurs.
 - **Pas de healthcheck sur `db`.** `app` peut démarrer avant que Postgres accepte les connexions.
   Piste : `healthcheck` avec `pg_isready` sur `db`, et `depends_on: db: condition: service_healthy` sur `app`.
+
+le message de mypy By default the bodies of untyped functions are not checked (tests/test_benchmark.py:63) signifie qu’une fonction sans annotations n’est pas vérifiée. Ce n’est pas un échec, mais c’est un trou dans ton contrôle.

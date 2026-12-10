@@ -16,3 +16,11 @@ jobs:
       - run: uv run ruff format
       - run: uv run mypy
       - run: uv run pytest
+  docker:
+    runs-on: ubuntu-latest
+    needs: inspect
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build -t lego-engine:dev .
+      - run: docker run -rm which uv
+      - run: docker run -rm app python -c "import lego_engine; print(lego_engine.__file__)"
