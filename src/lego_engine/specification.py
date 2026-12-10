@@ -6,7 +6,9 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 Unite = Literal["mm", "cm", "m"]
 Categorie = Literal["maison", "tour", "pont", "vehicule", "animal", "autre"]
-Particularite = Literal["toit_pointu", "sommet_crenele", "fenetres", "porte", "arche", "cheminee"]
+Particularite = Literal[
+    "toit_pointu", "sommet_crenele", "fenetres", "porte", "arche", "cheminee"
+]
 
 
 class _Strict(BaseModel):
@@ -45,11 +47,21 @@ class Specification(_Strict):
     @model_validator(mode="after")
     def _check_coherence(self):
         # On lève plutôt que de corriger : une valeur incohérente doit se voir, pas être réparée en silence.
-        if self.pieces_min is not None and self.pieces_max is not None and self.pieces_min > self.pieces_max:
-            raise ValueError(f"pieces_min ({self.pieces_min}) doit être inférieur ou égal à pieces_max ({self.pieces_max})")
+        if (
+            self.pieces_min is not None
+            and self.pieces_max is not None
+            and self.pieces_min > self.pieces_max
+        ):
+            raise ValueError(
+                f"pieces_min ({self.pieces_min}) doit être inférieur ou égal à pieces_max ({self.pieces_max})"
+            )
         if self.pieces_cible is not None:
             if self.pieces_min is not None and self.pieces_cible < self.pieces_min:
-                raise ValueError(f"pieces_cible doit être supérieur ou égal à pieces_min ({self.pieces_min})")
+                raise ValueError(
+                    f"pieces_cible doit être supérieur ou égal à pieces_min ({self.pieces_min})"
+                )
             if self.pieces_max is not None and self.pieces_cible > self.pieces_max:
-                raise ValueError(f"pieces_cible doit être inférieur ou égal à pieces_max ({self.pieces_max})")
+                raise ValueError(
+                    f"pieces_cible doit être inférieur ou égal à pieces_max ({self.pieces_max})"
+                )
         return self

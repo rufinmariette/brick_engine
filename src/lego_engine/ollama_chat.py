@@ -17,13 +17,22 @@ def _vers_ollama(message: Message) -> dict[str, Any]:
     if "tool_name" in message:
         traduit["tool_name"] = message["tool_name"]
     if message.get("appels"):
-        traduit["tool_calls"] = [{"function": {"name": appel.nom, "arguments": appel.arguments}} for appel in message["appels"]]
+        traduit["tool_calls"] = [
+            {"function": {"name": appel.nom, "arguments": appel.arguments}}
+            for appel in message["appels"]
+        ]
     return traduit
 
 
 def _depuis_ollama(reponse: ollama.ChatResponse) -> Reponse:
     """La réponse d'Ollama, traduite au format de l'application."""
-    return Reponse(texte=reponse.message.content or "", appels=[AppelOutil(nom=call.function.name, arguments=dict(call.function.arguments)) for call in reponse.message.tool_calls or []])
+    return Reponse(
+        texte=reponse.message.content or "",
+        appels=[
+            AppelOutil(nom=call.function.name, arguments=dict(call.function.arguments))
+            for call in reponse.message.tool_calls or []
+        ],
+    )
 
 
 class OllamaChat:

@@ -24,7 +24,9 @@ class FauxModele:
     ) -> Reponse:
         # L'appelant complète la même liste entre deux appels : on en garde une copie à chaque appel.
         self.appels.append(list(messages))
-        self.arguments.append({"temperature": temperature, "outils": outils, "schema": schema})
+        self.arguments.append(
+            {"temperature": temperature, "outils": outils, "schema": schema}
+        )
         reponse = self.reponses.pop(0)
         if isinstance(reponse, Exception):
             raise reponse

@@ -9,7 +9,11 @@ from lego_engine.scoring import UNITES_EN_MM
 from lego_engine.specification import Specification
 
 CASES = Path(__file__).parent / "fixtures" / "cases.jsonl"
-LIGNES = [(numero, ligne) for numero, ligne in enumerate(CASES.read_text(encoding="utf-8").splitlines(), 1) if ligne.strip()]
+LIGNES = [
+    (numero, ligne)
+    for numero, ligne in enumerate(CASES.read_text(encoding="utf-8").splitlines(), 1)
+    if ligne.strip()
+]
 IDS = [f"ligne{numero}" for numero, _ in LIGNES]
 DIMENSIONS = {"longueur", "largeur", "hauteur"}
 
@@ -38,7 +42,14 @@ def test_each_case_line_has_the_expected_structure(numero, ligne):
     """Chaque ligne a ses clés obligatoires, avec les bons types, et rien d'autre que les clés connues."""
     cas = json.loads(ligne)
     assert {"id", "description", "holdout", "alerte_attendue", "attendu"} <= cas.keys()
-    assert set(cas) <= {"id", "description", "holdout", "alerte_attendue", "plages_mm", "attendu"}
+    assert set(cas) <= {
+        "id",
+        "description",
+        "holdout",
+        "alerte_attendue",
+        "plages_mm",
+        "attendu",
+    }
     assert isinstance(cas["id"], int)
     assert isinstance(cas["description"], str) and cas["description"].strip()
     assert isinstance(cas["holdout"], bool)
@@ -55,7 +66,9 @@ def test_ids_are_unique():
 def test_alerte_attendue_matches_the_alerts_of_attendu(numero, ligne):
     """alerte_attendue dit la même chose que attendu.alertes : le score ne lit que la seconde."""
     cas = json.loads(ligne)
-    assert cas["alerte_attendue"] == bool(Specification.model_validate(cas["attendu"]).alertes)
+    assert cas["alerte_attendue"] == bool(
+        Specification.model_validate(cas["attendu"]).alertes
+    )
 
 
 @pytest.mark.parametrize("numero, ligne", LIGNES, ids=IDS)
@@ -68,5 +81,7 @@ def test_plages_mm_are_ranges_that_contain_the_expected_value(numero, ligne):
         assert dimension in DIMENSIONS
         assert 0 < minimum < maximum
         valeur = getattr(attendu, dimension)
-        assert valeur is not None, f"plage donnée pour {dimension}, mais pas de valeur attendue"
+        assert valeur is not None, (
+            f"plage donnée pour {dimension}, mais pas de valeur attendue"
+        )
         assert minimum <= valeur.valeur * UNITES_EN_MM[valeur.unite] <= maximum

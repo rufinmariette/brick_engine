@@ -17,6 +17,7 @@ def con():
     yield connection
     connection.close()
 
+
 @pytest.mark.parametrize("limit", [1, 2])
 def test_mcp_returns_right_length(con, limit):
     """Le retour d'un appel MCP a la bonne longueur."""
@@ -34,7 +35,10 @@ def test_search_parts_ranks_shorter_names_first(con, tmp_path):
         "2000,Brick 2 x 2,3,Plastic\n"
     )
     load_csv(con, "parts", csv_path)
-    assert search_parts(con, "brick 2 x 2", 1) == {"columns": ["part_num", "name"], "rows": [("2000", "Brick 2 x 2")]}
+    assert search_parts(con, "brick 2 x 2", 1) == {
+        "columns": ["part_num", "name"],
+        "rows": [("2000", "Brick 2 x 2")],
+    }
 
 
 def test_get_part_returns_part_with_category(con):
@@ -42,7 +46,11 @@ def test_get_part_returns_part_with_category(con):
     load_csv(con, "part_categories", FIXTURES / "part_categories.csv")
     load_csv(con, "parts", FIXTURES / "parts.csv")
     part = get_part(con, "003381")
-    assert part == {"part_num": "003381", "name": "Sticker Sheet for Set 663-1, Test", "category": "Stickers"}
+    assert part == {
+        "part_num": "003381",
+        "name": "Sticker Sheet for Set 663-1, Test",
+        "category": "Stickers",
+    }
 
 
 def test_get_part_unknown_returns_none(con):
@@ -50,8 +58,6 @@ def test_get_part_unknown_returns_none(con):
     load_csv(con, "part_categories", FIXTURES / "part_categories.csv")
     load_csv(con, "parts", FIXTURES / "parts.csv")
     assert get_part(con, "inconnue") is None
-
-
 
 
 def test_list_colors_returns_columns_once_then_rows(con):
@@ -87,7 +93,11 @@ def blue_colors(con, tmp_path):
 
 def test_find_color_ranks_shorter_names_first(con, blue_colors):
     """'blue' trouve les trois bleus, le nom le plus court (Blue) avant Sky Blue puis Dark Blue."""
-    assert [row[1] for row in find_color(con, "blue", 10)["rows"]] == ["Blue", "Sky Blue", "Dark Blue"]
+    assert [row[1] for row in find_color(con, "blue", 10)["rows"]] == [
+        "Blue",
+        "Sky Blue",
+        "Dark Blue",
+    ]
 
 
 def test_find_color_ignores_case_and_returns_columns_and_rows(con, blue_colors):

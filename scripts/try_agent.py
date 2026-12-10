@@ -30,22 +30,36 @@ def formater_message(message: Message) -> str:
     outil = message.get("tool_name", "")
     appels = message.get("appels", [])
     if appels:
-        outil = ", ".join(f"{appel.nom}({json.dumps(appel.arguments, ensure_ascii=False)})" for appel in appels)
+        outil = ", ".join(
+            f"{appel.nom}({json.dumps(appel.arguments, ensure_ascii=False)})"
+            for appel in appels
+        )
     return f"{message['role']:<9}| {tronquer(outil, LARGEUR_OUTIL):<{LARGEUR_OUTIL}}| {tronquer(message['content'])}"
 
 
 def main(argv: Sequence[str] | None = None) -> None:
-    parser = argparse.ArgumentParser(description="Pose des questions à l'agent et affiche la conversation.")
+    parser = argparse.ArgumentParser(
+        description="Pose des questions à l'agent et affiche la conversation."
+    )
     parser.add_argument("questions", nargs="+", help="une ou plusieurs questions")
     parser.add_argument("--modele", default="llama3.2:3b")
-    parser.add_argument("--max-etapes", type=int, default=5, help="nombre maximal d'appels au modèle par question")
+    parser.add_argument(
+        "--max-etapes",
+        type=int,
+        default=5,
+        help="nombre maximal d'appels au modèle par question",
+    )
     args = parser.parse_args(argv)
 
-    outils: dict[str, Callable[..., Any]] = {fonction.__name__: fonction for fonction in (search_parts, get_part)}
+    outils: dict[str, Callable[..., Any]] = {
+        fonction.__name__: fonction for fonction in (search_parts, get_part)
+    }
     for question in args.questions:
         print(f"\n=== {question}")
         try:
-            reponse, messages = run_agent(question, OllamaChat(args.modele), outils, max_etapes=args.max_etapes)
+            reponse, messages = run_agent(
+                question, OllamaChat(args.modele), outils, max_etapes=args.max_etapes
+            )
         except EtapesEpuiseesError as erreur:
             print(f"Échec : le modèle réclame encore un outil ({erreur})")
             continue

@@ -25,7 +25,11 @@ def test_message_without_tool_call_is_unchanged():
     """Un message user (ou system, ou tool) part vers Ollama tel quel."""
     message = {"role": "tool", "content": "reponse addition", "tool_name": "addition"}
     resultat = _vers_ollama(message)
-    assert resultat == {"role": "tool", "content": "reponse addition", "tool_name": "addition"}
+    assert resultat == {
+        "role": "tool",
+        "content": "reponse addition",
+        "tool_name": "addition",
+    }
     # Inchangé ne suffit pas : Ollama doit aussi connaître la clé, sinon il l'ignore sans erreur.
     assert ollama.Message.model_validate(resultat).tool_name == "addition"
 
@@ -38,23 +42,41 @@ def test_assistant_message_without_calls_has_no_tool_key():
 
 def test_assistant_tool_calls_survive_the_conversion():
     """Les outils demandés sont encore là une fois le message relu par ollama.Message, qui ignore les clés inconnues."""
-    message = {"role": "assistant", "content": "tool call", "appels": [AppelOutil("addition", {"a": 2, "b": 3}), AppelOutil("division", {"a": 4, "b": 1})]}
+    message = {
+        "role": "assistant",
+        "content": "tool call",
+        "appels": [
+            AppelOutil("addition", {"a": 2, "b": 3}),
+            AppelOutil("division", {"a": 4, "b": 1}),
+        ],
+    }
     resultat = ollama.Message.model_validate(_vers_ollama(message))
-    assert [(appel.function.name, appel.function.arguments) for appel in resultat.tool_calls] == [("addition", {"a": 2, "b": 3}), ("division", {"a": 4, "b": 1})]
+    assert [
+        (appel.function.name, appel.function.arguments) for appel in resultat.tool_calls
+    ] == [("addition", {"a": 2, "b": 3}), ("division", {"a": 4, "b": 1})]
     assert resultat.content == "tool call"
-    
 
 
 def test_converting_a_message_does_not_modify_the_history():
     """Le message d'origine garde ses appels : il sera reconverti à chaque étape."""
-    message = {"role": "assistant", "content": "", "appels": [AppelOutil("addition", {"a": 2})]}
+    message = {
+        "role": "assistant",
+        "content": "",
+        "appels": [AppelOutil("addition", {"a": 2})],
+    }
     _vers_ollama(message)
-    assert message == {"role": "assistant", "content": "", "appels": [AppelOutil("addition", {"a": 2})]}
+    assert message == {
+        "role": "assistant",
+        "content": "",
+        "appels": [AppelOutil("addition", {"a": 2})],
+    }
 
 
 def test_text_reply_becomes_a_reponse_without_calls():
     """Une réponse sans outil (tool_calls vaut None) donne un texte et une liste d'appels vide."""
-    assert _depuis_ollama(reponse_ollama("La somme est 5.")) == Reponse("La somme est 5.", [])
+    assert _depuis_ollama(reponse_ollama("La somme est 5.")) == Reponse(
+        "La somme est 5.", []
+    )
 
 
 def test_tool_calls_become_appels_in_order():
@@ -67,7 +89,11 @@ def test_tool_calls_become_appels_in_order():
         ],
     )
     assert _depuis_ollama(reponse) == Reponse(
-        "", [AppelOutil("addition", {"a": 2, "b": 3}), AppelOutil("division", {"a": 4, "b": 1})]
+        "",
+        [
+            AppelOutil("addition", {"a": 2, "b": 3}),
+            AppelOutil("division", {"a": 4, "b": 1}),
+        ],
     )
 
 
@@ -77,10 +103,18 @@ def test_every_setting_reaches_ollama_under_its_own_name(monkeypatch):
     chat = create_autospec(ollama.chat, return_value=reponse_ollama("ok"))
     monkeypatch.setattr(ollama, "chat", chat)
     # Un message que la conversion change : avec un simple message user, oublier de convertir ne se verrait pas.
-    messages = [{"role": "assistant", "content": "", "appels": [AppelOutil("addition", {"a": 2})]}]
+    messages = [
+        {
+            "role": "assistant",
+            "content": "",
+            "appels": [AppelOutil("addition", {"a": 2})],
+        }
+    ]
     outils = [len]
     schema = {"type": "object"}
-    reponse = OllamaChat("m").repondre(messages, temperature=0.3, outils=outils, schema=schema)
+    reponse = OllamaChat("m").repondre(
+        messages, temperature=0.3, outils=outils, schema=schema
+    )
     assert reponse == Reponse("ok", [])
     chat.assert_called_once_with(
         "m",
@@ -109,7 +143,9 @@ def stock(part_num: str) -> str:
 @pytest.mark.integration
 def test_simple_call_returns_text():
     """Un appel simple renvoie un texte non vide et aucun appel d'outil."""
-    reponse = OllamaChat(MODELE).repondre([{"role": "user", "content": "Dis bonjour."}], temperature=0)
+    reponse = OllamaChat(MODELE).repondre(
+        [{"role": "user", "content": "Dis bonjour."}], temperature=0
+    )
     assert reponse.texte
     assert reponse.appels == []
 
@@ -118,11 +154,18 @@ def test_simple_call_returns_text():
 def test_tool_call_round_trip():
     """Le modèle demande l'outil ; l'historique (demande et résultat) lui est renvoyé, et il répond avec ce résultat."""
     modele = OllamaChat(MODELE)
-    messages = [{"role": "user", "content": "Combien d'exemplaires de la pièce 3001 sont en stock ?"}]
+    messages = [
+        {
+            "role": "user",
+            "content": "Combien d'exemplaires de la pièce 3001 sont en stock ?",
+        }
+    ]
     demande = modele.repondre(messages, temperature=0, outils=[stock])
     assert [appel.nom for appel in demande.appels] == ["stock"]
 
-    messages.append({"role": "assistant", "content": demande.texte, "appels": demande.appels})
+    messages.append(
+        {"role": "assistant", "content": demande.texte, "appels": demande.appels}
+    )
     messages.append({"role": "tool", "tool_name": "stock", "content": stock("3001")})
     # Les outils sont renvoyés, comme dans run_agent : sans eux, llama3.2:3b ignore le résultat présent dans l'historique.
     assert "817" in modele.repondre(messages, temperature=0, outils=[stock]).texte

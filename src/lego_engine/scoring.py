@@ -30,8 +30,6 @@ def _en_mm(dimension):
     return UNITES_EN_MM[dimension.unite] * dimension.valeur
 
 
-
-
 def _dimension_ok(obtenue, attendue, plage=None):
     """Dit si la dimension obtenue est juste, les deux étant des dimensions (ou None).
 
@@ -51,10 +49,6 @@ def _dimension_ok(obtenue, attendue, plage=None):
         return abs(_en_mm(obtenue) - _en_mm(attendue)) <= tolerance
 
 
-
-
-
-
 def _note_ensemble(obtenus, attendus):
     """Note entre 0 et 1 pour deux listes de textes comparées comme des ensembles.
 
@@ -67,8 +61,6 @@ def _note_ensemble(obtenus, attendus):
     communs = set(obtenus) & set(attendus)
     union = set(obtenus) | set(attendus)
     return len(communs) / len(union)
-
-
 
 
 CHAMPS_EXACTS = ("creux", "pieces_cible", "pieces_min", "pieces_max")
@@ -84,14 +76,26 @@ def notes_par_champ(spec, attendu, plages_mm):
     - particularites : _note_ensemble.
     - alertes : 1.0 si spec et attendu ont tous deux des alertes ou tous deux aucune (le texte est ignoré).
     """
-    plages = plages_mm or {}  # normalisé une seule fois : plus de « if plages_mm is not None » à chaque dimension
+    plages = (
+        plages_mm or {}
+    )  # normalisé une seule fois : plus de « if plages_mm is not None » à chaque dimension
     notes = {"categorie": float(spec.objet.categorie == attendu.objet.categorie)}
     for champ in CHAMPS_EXACTS:
         notes[champ] = float(getattr(spec, champ) == getattr(attendu, champ))
     for dimension in DIMENSIONS:
-        notes[dimension] = float(_dimension_ok(getattr(spec, dimension), getattr(attendu, dimension), plages.get(dimension)))
-    notes["couleurs"] = _note_ensemble([c.couleur for c in spec.couleurs], [c.couleur for c in attendu.couleurs])
-    notes["particularites"] = _note_ensemble(spec.particularites, attendu.particularites)
+        notes[dimension] = float(
+            _dimension_ok(
+                getattr(spec, dimension),
+                getattr(attendu, dimension),
+                plages.get(dimension),
+            )
+        )
+    notes["couleurs"] = _note_ensemble(
+        [c.couleur for c in spec.couleurs], [c.couleur for c in attendu.couleurs]
+    )
+    notes["particularites"] = _note_ensemble(
+        spec.particularites, attendu.particularites
+    )
     notes["alertes"] = float(bool(spec.alertes) == bool(attendu.alertes))
     # Dans l'ordre de POIDS ; un champ de POIDS sans note lève KeyError au lieu d'être ignoré.
     return {champ: notes[champ] for champ in POIDS}

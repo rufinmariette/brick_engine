@@ -126,7 +126,7 @@ def test_invalid_then_valid_retries_once_and_sends_the_error_back():
     assert essais == 2
     assert resultat == Specification(**donnees())
     # On ne regarde que les messages ajoutés à la reprise : le prompt système, lui, peut citer pieces_min.
-    ajoutes = modele.appels[1][len(modele.appels[0]):]
+    ajoutes = modele.appels[1][len(modele.appels[0]) :]
     assert any(ERREUR_INVALIDE in m["content"] for m in ajoutes)
 
 
@@ -166,7 +166,9 @@ def test_truncated_json_every_time_raises_reponse_invalide_caused_by_a_validatio
 
 def test_always_invalid_stops_after_max_attempts_and_raises():
     """Toujours invalide : exactement max_attempts appels, puis ReponseInvalideError qui garde la dernière cause."""
-    modele = FauxModele(Reponse(INVALIDE), Reponse(INVALIDE), Reponse(INVALIDE), Reponse(INVALIDE))
+    modele = FauxModele(
+        Reponse(INVALIDE), Reponse(INVALIDE), Reponse(INVALIDE), Reponse(INVALIDE)
+    )
     with pytest.raises(ReponseInvalideError) as erreur:
         generate_reply("une tour", modele, max_attempts=3)
     assert len(modele.appels) == 3

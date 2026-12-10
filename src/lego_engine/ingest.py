@@ -57,8 +57,12 @@ def load_csv(con: duckdb.DuckDBPyConnection, table: str, csv_path: Path) -> None
         header = next(csv.reader(f), [])
     expected = list(SCHEMAS[table])
     if header != expected:
-        raise ValueError(f"en-tête inattendu pour {table} : {header} au lieu de {expected}")
-    columns =", ".join(f"'{name}': '{sql_type}'" for name, sql_type in SCHEMAS[table].items())
+        raise ValueError(
+            f"en-tête inattendu pour {table} : {header} au lieu de {expected}"
+        )
+    columns = ", ".join(
+        f"'{name}': '{sql_type}'" for name, sql_type in SCHEMAS[table].items()
+    )
     con.execute(
         f"CREATE OR REPLACE TABLE {table} AS "
         f"SELECT * FROM read_csv(?, header=true, columns={{{columns}}})",
@@ -83,7 +87,9 @@ def check_orphans(con: duckdb.DuckDBPyConnection) -> None:
         "WHERE p.part_cat_id IS NOT NULL AND c.id IS NULL",
     )
     if orphans:
-        raise ValueError(f"{orphans} pièce(s) avec un part_cat_id inconnu dans part_categories")
+        raise ValueError(
+            f"{orphans} pièce(s) avec un part_cat_id inconnu dans part_categories"
+        )
 
 
 def _fetch_all(raw_dir: Path, fetch: bool) -> dict[str, Path]:
@@ -93,7 +99,9 @@ def _fetch_all(raw_dir: Path, fetch: bool) -> dict[str, Path]:
     paths = {table: raw_dir / f"{table}.csv" for table in SCHEMAS}
     missing = [path.name for path in paths.values() if not path.exists()]
     if missing:
-        raise FileNotFoundError(f"Fichier(s) absent(s) dans {raw_dir} : {', '.join(missing)}")
+        raise FileNotFoundError(
+            f"Fichier(s) absent(s) dans {raw_dir} : {', '.join(missing)}"
+        )
     return paths
 
 
@@ -121,10 +129,16 @@ def ingest(db_path: str | Path, raw_dir: Path, fetch: bool = True) -> dict[str, 
 
 
 def main(argv: list[str] | None = None) -> None:
-    parser = argparse.ArgumentParser(description="Charge les CSV Rebrickable dans DuckDB.")
+    parser = argparse.ArgumentParser(
+        description="Charge les CSV Rebrickable dans DuckDB."
+    )
     parser.add_argument("--db", type=Path, default=DEFAULT_DB)
     parser.add_argument("--raw", type=Path, default=DEFAULT_RAW)
-    parser.add_argument("--no-download", action="store_true", help="utilise les CSV déjà présents dans --raw")
+    parser.add_argument(
+        "--no-download",
+        action="store_true",
+        help="utilise les CSV déjà présents dans --raw",
+    )
     args = parser.parse_args(argv)
 
     args.db.parent.mkdir(parents=True, exist_ok=True)

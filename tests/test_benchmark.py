@@ -50,7 +50,9 @@ def banc(tmp_path, monkeypatch):
 
 def test_cache_key_is_stable(banc):
     """La même demande donne la même clé : sinon le cache ne servirait jamais."""
-    assert benchmark.cle_cache("m", "v1", "une tour", 3) == benchmark.cle_cache("m", "v1", "une tour", 3)
+    assert benchmark.cle_cache("m", "v1", "une tour", 3) == benchmark.cle_cache(
+        "m", "v1", "une tour", 3
+    )
 
 
 def test_cache_key_changes_when_the_schema_changes(banc, monkeypatch):
@@ -82,6 +84,7 @@ def test_no_cache_calls_the_model_again_and_overwrites(banc):
 
 def test_failed_reply_is_cached_with_its_raw_text(banc, monkeypatch):
     """Un échec enregistre spec=None et le texte brut de la dernière réponse du modèle."""
+
     def toujours_invalide(description, modele, prompt_version, max_attempts):
         raise ReponseInvalideError("échec", '{"alertes": ["perte de poids"]')
 
@@ -90,4 +93,7 @@ def test_failed_reply_is_cached_with_its_raw_text(banc, monkeypatch):
     assert resultat["spec"] is None
     assert resultat["reponse_brute"] == '{"alertes": ["perte de poids"]'
     fichier = next(benchmark.CACHE.glob("*.json"))
-    assert json.loads(fichier.read_text(encoding="utf-8"))["reponse_brute"] == resultat["reponse_brute"]
+    assert (
+        json.loads(fichier.read_text(encoding="utf-8"))["reponse_brute"]
+        == resultat["reponse_brute"]
+    )

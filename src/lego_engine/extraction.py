@@ -17,28 +17,45 @@ class ReponseInvalideError(Exception):
 
 FILE_PATH = Path(__file__).parent
 
-def generate_reply(message: str, modele: ModeleChat, prompt_version: str = "v1", max_attempts=3) -> tuple[Specification, int]:
+
+def generate_reply(
+    message: str, modele: ModeleChat, prompt_version: str = "v1", max_attempts=3
+) -> tuple[Specification, int]:
     if max_attempts < 1:
         raise ValueError("max_attempts doit être positif")
-    with open(FILE_PATH/f"prompts/{prompt_version}.txt", "r", encoding="utf-8") as file:
+    with open(
+        FILE_PATH / f"prompts/{prompt_version}.txt", "r", encoding="utf-8"
+    ) as file:
         system_prompt = file.read()
-    messages: list[Message] = [{'role': 'system', 'content':system_prompt},
-                {'role': 'user', 'content': "<demande>"+message+"</demande>"}]
-    
-    tries=0
+    messages: list[Message] = [
+        {"role": "system", "content": system_prompt},
+        {"role": "user", "content": "<demande>" + message + "</demande>"},
+    ]
+
+    tries = 0
     while tries < max_attempts:
-        tries+=1
+        tries += 1
         try:
-            reponse = modele.repondre(messages, temperature=0, schema=Specification.model_json_schema())
-            spec=Specification.model_validate_json(reponse.texte)
+            reponse = modele.repondre(
+                messages, temperature=0, schema=Specification.model_json_schema()
+            )
+            spec = Specification.model_validate_json(reponse.texte)
             return spec, tries
-        except ValidationError as e: 
+        except ValidationError as e:
             if tries == max_attempts:
                 raise ReponseInvalideError(
                     f"Réponse invalide après {max_attempts} essais", reponse.texte
                 ) from e
-            messages.append({'role': 'assistant', 'content': reponse.texte})
-            errors="\n".join(f"{'.'.join(str(partie) for partie in error['loc'])}: {error['msg']}" for error in e.errors())
-            messages.append({'role': 'user', 'content': f"Cela a donné l'exception {errors}. Corrige et réponds uniquement avec le JSON complet corrigé."})
+            messages.append({"role": "assistant", "content": reponse.texte})
+            errors = "\n".join(
+                f"{'.'.join(str(partie) for partie in error['loc'])}: {error['msg']}"
+                for error in e.errors()
+            )
+            messages.append(
+                {
+                    "role": "user",
+                    "content": f"Cela a donné l'exception {errors}. Corrige et réponds uniquement avec le JSON complet corrigé.",
+                }
+            )
     # Inatteignable : la dernière tentative retourne ou lève ReponseInvalideError. Dit à mypy que la boucle ne s'arrête pas là.
     raise AssertionError("generate_reply a quitté la boucle sans résultat ni erreur")

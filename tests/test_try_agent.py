@@ -44,7 +44,9 @@ def test_user_message_line_shows_role_and_content():
 
 def test_tool_message_line_shows_the_tool_name():
     """La ligne d'un résultat d'outil donne le nom de l'outil en plus du rôle et du contenu."""
-    ligne = formater_message({"role": "tool", "tool_name": "search_parts", "content": '{"rows": []}'})
+    ligne = formater_message(
+        {"role": "tool", "tool_name": "search_parts", "content": '{"rows": []}'}
+    )
     assert "tool" in ligne
     assert "search_parts" in ligne
     assert '{"rows": []}' in ligne
@@ -66,7 +68,9 @@ def test_assistant_message_without_tool_calls_shows_its_content():
 
 def test_line_is_a_single_line_with_truncated_content():
     """Un contenu long et multiligne reste sur une ligne, coupé à la largeur maximale."""
-    ligne = formater_message({"role": "tool", "tool_name": "get_part", "content": "x\n" * 500})
+    ligne = formater_message(
+        {"role": "tool", "tool_name": "get_part", "content": "x\n" * 500}
+    )
     assert "\n" not in ligne
     assert "x " * 101 not in ligne
 
@@ -91,7 +95,9 @@ def faux_agent(monkeypatch):
     appels = []
 
     def run_agent(question, modele, outils, **kwargs):
-        appels.append({"question": question, "modele": modele, "outils": outils, **kwargs})
+        appels.append(
+            {"question": question, "modele": modele, "outils": outils, **kwargs}
+        )
         if question == "trop long":
             raise EtapesEpuiseesError("5/5 etapes", [])
         return f"réponse à {question}", [{"role": "user", "content": question}]
@@ -118,7 +124,9 @@ def test_the_trace_and_the_answer_are_printed(faux_agent, capsys):
     assert "user" in sortie
 
 
-def test_an_exhausted_agent_is_reported_and_the_next_question_still_runs(faux_agent, capsys):
+def test_an_exhausted_agent_is_reported_and_the_next_question_still_runs(
+    faux_agent, capsys
+):
     """Une question qui épuise les étapes est signalée sans arrêter les suivantes."""
     try_agent.main(["trop long", "Q2"])
     sortie = capsys.readouterr().out

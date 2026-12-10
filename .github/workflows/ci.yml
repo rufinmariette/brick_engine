@@ -11,9 +11,10 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
         with:
           enable-cache: true
+          version: "0.12.0"
       - run: uv sync --locked --no-install-project
       - run: uv run ruff check
-      - run: uv run ruff format
+      - run: uv run ruff format --check
       - run: uv run mypy
       - run: uv run pytest
   docker:
@@ -22,5 +23,5 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: docker build -t lego-engine:dev .
-      - run: docker run -rm which uv
-      - run: docker run -rm app python -c "import lego_engine; print(lego_engine.__file__)"
+      - run: docker run --rm lego-engine:dev sh -c '! which uv'
+      - run: docker run --rm lego-engine:dev python -c "import lego_engine; print(lego_engine.__file__)"

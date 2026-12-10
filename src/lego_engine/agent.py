@@ -47,15 +47,25 @@ def run_agent(
     if max_etapes < 1:
         raise ValueError("max_etapes doit être positif")
     messages: list[Message] = [{"role": "user", "content": question}]
-    
+
     etape = 0
     while True:
         etape += 1
-        reponse = modele.repondre(messages=messages, temperature=0, outils=list(outils.values()))
-        messages.append(Message(role="assistant", content=reponse.texte, appels=reponse.appels))
+        reponse = modele.repondre(
+            messages=messages, temperature=0, outils=list(outils.values())
+        )
+        messages.append(
+            Message(role="assistant", content=reponse.texte, appels=reponse.appels)
+        )
         if not reponse.appels:
             return reponse.texte, messages
         if etape == max_etapes:
             raise EtapesEpuiseesError(f"{etape}/{max_etapes} etapes", messages)
         for tool_call in reponse.appels:
-            messages.append({"role": "tool", "tool_name": tool_call.nom, "content": _executer(outils, tool_call)})
+            messages.append(
+                {
+                    "role": "tool",
+                    "tool_name": tool_call.nom,
+                    "content": _executer(outils, tool_call),
+                }
+            )

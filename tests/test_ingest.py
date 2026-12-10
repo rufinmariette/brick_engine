@@ -26,18 +26,25 @@ def test_load_csv_creates_table_with_expected_columns(con):
     columns = con.execute("PRAGMA table_info(parts)").fetchall()
     header = csv_path.read_text().splitlines()[0].split(",")
     assert [c[1] for c in columns] == list(SCHEMAS["parts"])  # les bonnes colonnes
-    assert [c[1] for c in columns] == header                  # dans l'ordre du CSV
+    assert [c[1] for c in columns] == header  # dans l'ordre du CSV
+
 
 def test_load_csv_types(con):
     """is_trans est booléen, part_num est du texte qui garde ses zéros de tête (003381)."""
     load_csv(con, "colors", FIXTURES / "colors.csv")
     load_csv(con, "parts", FIXTURES / "parts.csv")
-    colors_types = {c[1]: c[2] for c in con.execute("PRAGMA table_info(colors)").fetchall()}
-    parts_types = {c[1]: c[2] for c in con.execute("PRAGMA table_info(parts)").fetchall()}
+    colors_types = {
+        c[1]: c[2] for c in con.execute("PRAGMA table_info(colors)").fetchall()
+    }
+    parts_types = {
+        c[1]: c[2] for c in con.execute("PRAGMA table_info(parts)").fetchall()
+    }
     assert colors_types["is_trans"] == "BOOLEAN"
     assert parts_types["part_num"] == "VARCHAR"
     assert parts_types["part_cat_id"] == "INTEGER"
-    assert con.execute("SELECT part_num FROM parts WHERE part_cat_id = 58").fetchone() == ("003381",)
+    assert con.execute(
+        "SELECT part_num FROM parts WHERE part_cat_id = 58"
+    ).fetchone() == ("003381",)
 
 
 def test_ingest_returns_row_counts(tmp_path):
@@ -60,7 +67,9 @@ def test_ingest_fails_on_orphan_category(tmp_path):
     raw.mkdir()
     for table in ("part_categories", "colors"):
         (raw / f"{table}.csv").write_text((FIXTURES / f"{table}.csv").read_text())
-    (raw / "parts.csv").write_text("part_num,name,part_cat_id,part_material\n9,Orphan,999,Plastic\n")
+    (raw / "parts.csv").write_text(
+        "part_num,name,part_cat_id,part_material\n9,Orphan,999,Plastic\n"
+    )
     db = tmp_path / "lego.duckdb"
     with pytest.raises(ValueError, match="part_cat_id inconnu"):
         ingest(db, raw, fetch=False)
@@ -78,7 +87,11 @@ def test_ingest_download_failure_leaves_db_untouched(tmp_path, monkeypatch):
         calls.append(url)
         if len(calls) == 2:
             raise OSError("réseau coupé")
-        return io.BytesIO(gzip.compress((FIXTURES / url.rsplit("/", 1)[1].removesuffix(".gz")).read_bytes()))
+        return io.BytesIO(
+            gzip.compress(
+                (FIXTURES / url.rsplit("/", 1)[1].removesuffix(".gz")).read_bytes()
+            )
+        )
 
     monkeypatch.setattr("lego_engine.ingest.urllib.request.urlopen", fake_urlopen)
     with pytest.raises(OSError, match="réseau coupé"):
@@ -90,6 +103,7 @@ def test_ingest_download_failure_leaves_db_untouched(tmp_path, monkeypatch):
 def test_no_fetch_empty_folder_failure_leaves_db_untouched(tmp_path):
     """En mode no fetch, si le dossier raw est vide, ingest lève l'erreur FileNotFoundError et ne crée pas le fichier de base."""
     import re
+
     with pytest.raises(FileNotFoundError, match=re.escape("Fichier(s) absent(s)")):
         ingest(tmp_path / "lego.duckdb", tmp_path / "raw", fetch=False)
     assert not (tmp_path / "lego.duckdb").exists()
@@ -105,7 +119,9 @@ def test_load_csv_rejects_header_mismatch(con, tmp_path):
     """Un en-tête dont les noms ou l'ordre diffèrent de SCHEMAS lève ValueError, même si les types sont compatibles."""
     csv_path = tmp_path / "parts.csv"
     # name et part_material inversés : deux VARCHAR, DuckDB les chargerait sans erreur
-    csv_path.write_text("part_num,part_material,part_cat_id,name\n3001,Plastic,3,Brick 2 x 4\n")
+    csv_path.write_text(
+        "part_num,part_material,part_cat_id,name\n3001,Plastic,3,Brick 2 x 4\n"
+    )
     with pytest.raises(ValueError, match="en-tête"):
         load_csv(con, "parts", csv_path)
     tables = con.execute("SELECT table_name FROM information_schema.tables").fetchall()
@@ -127,6 +143,7 @@ def test_download_decompresses_gzip(tmp_path, monkeypatch):
     assert requested == [f"{BASE_URL}/parts.csv.gz"]
     assert path == tmp_path / "parts.csv"
     assert path.read_bytes() == payload
+
 
 @pytest.mark.parametrize("cut", [8, 40])
 def test_truncated_download_raises(tmp_path, monkeypatch, cut):

@@ -10,6 +10,7 @@ def _connect():
     # Le chemin vient de l'environnement : un client MCP lance le serveur depuis un dossier imprévisible.
     return duckdb.connect(os.environ.get("LEGO_DB", "data/lego.duckdb"), read_only=True)
 
+
 con = _connect()
 
 
@@ -21,19 +22,19 @@ input_texts = [
     # "3001a",
     # "003381",
     # "Brick 2 x 2",
-#     """[
-#   { "part_num": "3001", "name": "Brick 2 x 4", "part_cat_id": 11, "part_material": "Plastic" },
-#   { "part_num": "3003", "name": "Brick 2 x 2", "part_cat_id": 11, "part_material": "Plastic" },
-#   { "part_num": "3022", "name": "Plate 2 x 2", "part_cat_id": 14, "part_material": "Plastic" }
-# ]""",
-# """[{"part_num":"3001","name":"Brick 2 x 4","part_cat_id":11,"part_material":"Plastic"},"""
-#   """{"part_num":"3003","name":"Brick 2 x 2","part_cat_id":11,"part_material":"Plastic"},"""
-#   """{"part_num":"3022","name":"Plate 2 x 2","part_cat_id":14,"part_material":"Plastic"}""",
-# """3001,Brick 2 x 4,11,Plastic"""
-#   """3003,Brick 2 x 2,11,Plastic"""
-#   """3022,Plate 2 x 2,14,Plastic""",
-  str(list_colors(con, transparent=False)),
-  """Tu es un assistant de conception de sets LEGO. Tu traduis une demande en langage naturel en une liste de caractéristiques.
+    #     """[
+    #   { "part_num": "3001", "name": "Brick 2 x 4", "part_cat_id": 11, "part_material": "Plastic" },
+    #   { "part_num": "3003", "name": "Brick 2 x 2", "part_cat_id": 11, "part_material": "Plastic" },
+    #   { "part_num": "3022", "name": "Plate 2 x 2", "part_cat_id": 14, "part_material": "Plastic" }
+    # ]""",
+    # """[{"part_num":"3001","name":"Brick 2 x 4","part_cat_id":11,"part_material":"Plastic"},"""
+    #   """{"part_num":"3003","name":"Brick 2 x 2","part_cat_id":11,"part_material":"Plastic"},"""
+    #   """{"part_num":"3022","name":"Plate 2 x 2","part_cat_id":14,"part_material":"Plastic"}""",
+    # """3001,Brick 2 x 4,11,Plastic"""
+    #   """3003,Brick 2 x 2,11,Plastic"""
+    #   """3022,Plate 2 x 2,14,Plastic""",
+    str(list_colors(con, transparent=False)),
+    """Tu es un assistant de conception de sets LEGO. Tu traduis une demande en langage naturel en une liste de caractéristiques.
 
 Réponds uniquement avec un objet JSON valide, sans aucun texte autour. La demande à analyser est entre les balises <demande>.
 
@@ -68,7 +69,7 @@ Exemple 1
 
 Exemple 2
 <demande>Un petit bateau de pêche rouge et blanc.</demande>
-{"objet":{"categorie":"vehicule","nom":"bateau de pêche"},"longueur":{"valeur":25,"unite":"cm"},"largeur":{"valeur":10,"unite":"cm"},"hauteur":{"valeur":12,"unite":"cm"},"couleurs":[{"partie":null,"couleur":"Red"},{"partie":null,"couleur":"White"}],"pieces_cible":null,"pieces_min":null,"pieces_max":null,"creux":null,"particularites":[],"autres_particularites":[],"valeurs_inferees":["longueur","largeur","hauteur"],"alertes":["répartition du rouge et du blanc entre les parties non précisée"]}"""
+{"objet":{"categorie":"vehicule","nom":"bateau de pêche"},"longueur":{"valeur":25,"unite":"cm"},"largeur":{"valeur":10,"unite":"cm"},"hauteur":{"valeur":12,"unite":"cm"},"couleurs":[{"partie":null,"couleur":"Red"},{"partie":null,"couleur":"White"}],"pieces_cible":null,"pieces_min":null,"pieces_max":null,"creux":null,"particularites":[],"autres_particularites":[],"valeurs_inferees":["longueur","largeur","hauteur"],"alertes":["répartition du rouge et du blanc entre les parties non précisée"]}""",
 ]
 
 if __name__ == "__main__":

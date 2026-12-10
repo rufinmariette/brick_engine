@@ -3,7 +3,10 @@ def search_parts(con, keyword, limit):
         "SELECT part_num, name FROM parts WHERE UPPER(name) LIKE ? ORDER BY length(name), part_num LIMIT ?",
         [f"%{keyword.upper()}%", limit],
     )
-    return {"columns": [col[0] for col in cursor.description], "rows": cursor.fetchall()}
+    return {
+        "columns": [col[0] for col in cursor.description],
+        "rows": cursor.fetchall(),
+    }
 
 
 def get_part(con, part_num):
@@ -25,11 +28,17 @@ def list_colors(con, transparent=None):
         query += " WHERE is_trans = ?"
         params.append(transparent)
     cursor = con.execute(query + " ORDER BY id", params)
-    return {"columns": [col[0] for col in cursor.description], "rows": cursor.fetchall()}
+    return {
+        "columns": [col[0] for col in cursor.description],
+        "rows": cursor.fetchall(),
+    }
 
 
 def find_color(con, name, limit):
     query = "SELECT id, name, rgb, is_trans FROM colors WHERE UPPER(name) LIKE ? ORDER BY length(name), id LIMIT ?"
     params = [f"%{name.upper()}%", limit]
     cursor = con.execute(query, params)
-    return {"columns": [col[0] for col in cursor.description], "rows": cursor.fetchall()}
+    return {
+        "columns": [col[0] for col in cursor.description],
+        "rows": cursor.fetchall(),
+    }

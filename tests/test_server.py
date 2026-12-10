@@ -23,7 +23,11 @@ def db(tmp_path):
 
 
 def _params(db):
-    return StdioServerParameters(command=sys.executable, args=["-m", "lego_engine.server"], env={"LEGO_DB": str(db)})
+    return StdioServerParameters(
+        command=sys.executable,
+        args=["-m", "lego_engine.server"],
+        env={"LEGO_DB": str(db)},
+    )
 
 
 def call(db, tool, arguments):
@@ -31,6 +35,7 @@ def call(db, tool, arguments):
 
     Un print() parasite sur stdout casserait la poignée de main : ces tests protègent aussi cette règle.
     """
+
     async def run():
         async with Client(_params(db)) as client:
             result = await client.call_tool(tool, arguments)
@@ -62,14 +67,23 @@ def test_connection_is_read_only(db, monkeypatch):
 def test_tools_are_exposed_with_a_description(db):
     """Les quatre outils sont exposés, chacun avec la description que le client lira pour décider de l'appeler."""
     tools = list_tools(db)
-    assert {t.name for t in tools} == {"search_parts", "get_part", "list_colors", "find_color"}
+    assert {t.name for t in tools} == {
+        "search_parts",
+        "get_part",
+        "list_colors",
+        "find_color",
+    }
     assert all(t.description for t in tools)
 
 
 def test_get_part_over_stdio(db):
     """get_part retourne la fiche de la pièce, avec ses zéros de tête et sa catégorie."""
     part = call(db, "get_part", {"part_num": "003381"})
-    assert part == {"part_num": "003381", "name": "Sticker Sheet for Set 663-1, Test", "category": "Stickers"}
+    assert part == {
+        "part_num": "003381",
+        "name": "Sticker Sheet for Set 663-1, Test",
+        "category": "Stickers",
+    }
 
 
 def test_get_part_unknown_over_stdio(db):
@@ -80,13 +94,19 @@ def test_get_part_unknown_over_stdio(db):
 def test_list_colors_over_stdio(db):
     """list_colors(transparent=True) ne retourne que les couleurs transparentes."""
     result = call(db, "list_colors", {"transparent": True})
-    assert result == {"columns": ["id", "name", "rgb", "is_trans"], "rows": [[1, "Trans-Clear", "FCFCFC", True]]}
+    assert result == {
+        "columns": ["id", "name", "rgb", "is_trans"],
+        "rows": [[1, "Trans-Clear", "FCFCFC", True]],
+    }
 
 
 def test_find_color_over_stdio(db):
     """find_color retrouve une couleur par un fragment de son nom, avec son id et son code RGB."""
     colors = call(db, "find_color", {"name": "trans"})
-    assert colors == {"columns": ["id", "name", "rgb", "is_trans"], "rows": [[1, "Trans-Clear", "FCFCFC", True]]}
+    assert colors == {
+        "columns": ["id", "name", "rgb", "is_trans"],
+        "rows": [[1, "Trans-Clear", "FCFCFC", True]],
+    }
 
 
 def test_search_parts_over_stdio(db):

@@ -78,12 +78,16 @@ def test_tool_call_runs_the_tool_and_returns_the_next_answer(outils, journal):
     assert journal == [{"a": 2, "b": 3}]
     assert len(modele.appels) == 2
     assert messages_outil(modele.appels[0]) == []
-    assert messages_outil(modele.appels[1]) == [{"role": "tool", "tool_name": "addition", "content": "5"}]
+    assert messages_outil(modele.appels[1]) == [
+        {"role": "tool", "tool_name": "addition", "content": "5"}
+    ]
 
 
 def test_unknown_tool_sends_a_textual_error_to_the_model(outils):
     """Un outil inconnu ne plante pas : le modèle reçoit un message d'erreur qui nomme l'outil, et peut répondre."""
-    modele = FauxModele(appel_outil("inexistant", x=1), Reponse("Je n'ai pas cet outil."))
+    modele = FauxModele(
+        appel_outil("inexistant", x=1), Reponse("Je n'ai pas cet outil.")
+    )
     r, _ = run_agent(QUESTION, modele, outils)
     assert r == "Je n'ai pas cet outil."
     (message,) = messages_outil(modele.appels[1])
@@ -113,20 +117,34 @@ def test_too_many_steps_raises_after_exactly_max_etapes_calls(outils):
 
 def test_the_exception_carries_the_whole_conversation(outils):
     """Un agent qui boucle est le cas où il faut lire la trace : l'exception la porte, dernière demande comprise."""
-    modele = FauxModele(appel_outil("addition", a=1, b=1), appel_outil("addition", a=2, b=2))
+    modele = FauxModele(
+        appel_outil("addition", a=1, b=1), appel_outil("addition", a=2, b=2)
+    )
     with pytest.raises(EtapesEpuiseesError) as erreur:
         run_agent(QUESTION, modele, outils, max_etapes=2)
     assert erreur.value.messages == [
         {"role": "user", "content": QUESTION},
-        {"role": "assistant", "content": "", "appels": [AppelOutil("addition", {"a": 1, "b": 1})]},
+        {
+            "role": "assistant",
+            "content": "",
+            "appels": [AppelOutil("addition", {"a": 1, "b": 1})],
+        },
         {"role": "tool", "tool_name": "addition", "content": "2"},
-        {"role": "assistant", "content": "", "appels": [AppelOutil("addition", {"a": 2, "b": 2})]},
+        {
+            "role": "assistant",
+            "content": "",
+            "appels": [AppelOutil("addition", {"a": 2, "b": 2})],
+        },
     ]
 
 
 def test_answer_on_the_last_allowed_step_is_returned(outils):
     """Répondre à la dernière étape autorisée n'est pas une erreur : la limite ne coupe qu'un appel de trop."""
-    modele = FauxModele(appel_outil("addition", a=1, b=1), appel_outil("addition", a=2, b=2), Reponse("4"))
+    modele = FauxModele(
+        appel_outil("addition", a=1, b=1),
+        appel_outil("addition", a=2, b=2),
+        Reponse("4"),
+    )
     r, _ = run_agent(QUESTION, modele, outils, max_etapes=3)
     assert r == "4"
     assert len(modele.appels) == 3
@@ -144,23 +162,42 @@ def test_tool_that_raises_key_error_is_an_error_not_an_unknown_tool(outils):
 def test_assistant_messages_keep_their_tool_calls_at_every_round(outils):
     """Chaque demande d'outil du modèle reste dans la conversation, juste avant son résultat, à chaque tour :
     sans elle, le modèle ne sait pas ce qu'il a demandé."""
-    modele = FauxModele(appel_outil("addition", a=2, b=3), appel_outil("addition", a=4, b=5), Reponse("fini"))
+    modele = FauxModele(
+        appel_outil("addition", a=2, b=3),
+        appel_outil("addition", a=4, b=5),
+        Reponse("fini"),
+    )
     run_agent(QUESTION, modele, outils)
     # Le 3e appel voit : question, 1re demande, 1er résultat, 2e demande, 2e résultat.
     conversation = modele.appels[2]
-    assert conversation[1] == {"role": "assistant", "content": "", "appels": [AppelOutil("addition", {"a": 2, "b": 3})]}
+    assert conversation[1] == {
+        "role": "assistant",
+        "content": "",
+        "appels": [AppelOutil("addition", {"a": 2, "b": 3})],
+    }
     assert conversation[2]["role"] == "tool"
-    assert conversation[3] == {"role": "assistant", "content": "", "appels": [AppelOutil("addition", {"a": 4, "b": 5})]}
+    assert conversation[3] == {
+        "role": "assistant",
+        "content": "",
+        "appels": [AppelOutil("addition", {"a": 4, "b": 5})],
+    }
     assert conversation[4]["role"] == "tool"
 
 
 def test_the_whole_conversation_is_returned(outils):
     """La conversation renvoyée est complète et dans l'ordre, textes compris, jusqu'à la réponse finale incluse."""
-    modele = FauxModele(Reponse("Je calcule.", [AppelOutil("addition", {"a": 2, "b": 3})]), Reponse("La somme est 5."))
+    modele = FauxModele(
+        Reponse("Je calcule.", [AppelOutil("addition", {"a": 2, "b": 3})]),
+        Reponse("La somme est 5."),
+    )
     _, conversation = run_agent(QUESTION, modele, outils)
     assert conversation == [
         {"role": "user", "content": QUESTION},
-        {"role": "assistant", "content": "Je calcule.", "appels": [AppelOutil("addition", {"a": 2, "b": 3})]},
+        {
+            "role": "assistant",
+            "content": "Je calcule.",
+            "appels": [AppelOutil("addition", {"a": 2, "b": 3})],
+        },
         {"role": "tool", "tool_name": "addition", "content": "5"},
         {"role": "assistant", "content": "La somme est 5.", "appels": []},
     ]
@@ -168,7 +205,13 @@ def test_the_whole_conversation_is_returned(outils):
 
 def test_two_tool_calls_in_one_reply_give_two_tool_messages_in_order(outils, journal):
     """Deux outils demandés dans une même réponse : les deux sont exécutés, et leurs résultats suivent l'ordre demandé."""
-    demande = Reponse("", [AppelOutil("addition", {"a": 1, "b": 2}), AppelOutil("addition", {"a": 3, "b": 4})])
+    demande = Reponse(
+        "",
+        [
+            AppelOutil("addition", {"a": 1, "b": 2}),
+            AppelOutil("addition", {"a": 3, "b": 4}),
+        ],
+    )
     modele = FauxModele(demande, Reponse("fini"))
     run_agent(QUESTION, modele, outils)
     assert journal == [{"a": 1, "b": 2}, {"a": 3, "b": 4}]
