@@ -1,6 +1,7 @@
 # Étape 1 : installe les dépendances de prod dans /app/.venv, à partir du lockfile.
 FROM python:3.11-slim-bookworm AS builder
 
+# Même version que dans .github/workflows/ci.yml : les deux changent ensemble.
 RUN pip install --no-cache-dir uv==0.12.0
 WORKDIR /app
 COPY pyproject.toml uv.lock ./
