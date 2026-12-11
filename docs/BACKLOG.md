@@ -28,6 +28,8 @@ Points différés, pas encore traités. Chacun dit ce qu'on a constaté et la pi
   (`.venv/bin/python -m scripts.benchmark --holdout`) : à lancer une fois le prompt figé.
 - **Comparaison d'un second modèle.** Le banc accepte `--modele` : lancer v4 avec un autre modèle local et
   comparer fiabilité (`niveau1`) et précision par champ.
+- **Étendre `cases.jsonl` à 30 cas (module 1).** Quelques cas seulement : un écart d'un cas change fortement les
+  moyennes. Piste : ajouter des cas variés (couleurs, tailles, demandes incomplètes), en gardant une part en holdout.
 
 ## Déploiement
 
@@ -43,5 +45,14 @@ Points différés, pas encore traités. Chacun dit ce qu'on a constaté et la pi
   Piste : `OLLAMA_HOST` sur l'adresse du pont Docker (`docker0`, souvent `172.17.0.1`), seule utile aux conteneurs.
 - **Pas de healthcheck sur `db`.** `app` peut démarrer avant que Postgres accepte les connexions.
   Piste : `healthcheck` avec `pg_isready` sur `db`, et `depends_on: db: condition: service_healthy` sur `app`.
+- **Publier l'image sur ghcr.io (CD, module 6).** La CI construit l'image mais ne la pousse nulle part.
+  Piste : job de publication sur `main`, avec `packages: write` limité à ce job (le reste du workflow garde
+  `contents: read`).
 
-le message de mypy By default the bodies of untyped functions are not checked (tests/test_benchmark.py:63) signifie qu’une fonction sans annotations n’est pas vérifiée. Ce n’est pas un échec, mais c’est un trou dans ton contrôle.
+## Outillage
+
+- **mypy ne vérifie pas le corps des fonctions non annotées.** mypy le signale par une note (« By default the bodies
+  of untyped functions are not checked », `tests/test_benchmark.py:63`) : ce n'est pas un échec, mais un trou dans
+  le contrôle. Piste : `check_untyped_defs = true` dans `[tool.mypy]`, puis corriger ce qu'il remonte.
+- **Identité git par dossier.** L'email git global est professionnel ; ce projet est personnel.
+  Piste : `includeIf "gitdir:~/perso/"` dans `~/.gitconfig`, vers un fichier qui définit l'identité personnelle.
