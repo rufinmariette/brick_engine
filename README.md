@@ -111,3 +111,14 @@ Ollama est alors joignable depuis tout le réseau, sans authentification. Pour r
 sudo systemctl revert ollama
 sudo systemctl restart ollama
 ```
+
+## CI
+
+GitHub Actions (`.github/workflows/ci.yml`), à chaque push sur `main` et sur chaque pull request :
+
+- **vérifie** : le lockfile à jour, `ruff check`, `ruff format --check`, `mypy`, les tests hors-ligne, puis la
+  construction de l'image Docker (sans `uv` dedans, avec `lego_engine` importable) ;
+- **ne vérifie pas** : les tests `integration` et le benchmark (pas d'Ollama en CI), le corps des fonctions non
+  annotées, les vulnérabilités de l'image, `compose.yaml` et la base Postgres, le vrai catalogue `data/`.
+
+Détail des étapes et reproduction en local : [docs/ci.md](docs/ci.md).
