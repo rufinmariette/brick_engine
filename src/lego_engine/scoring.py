@@ -28,7 +28,7 @@ def _en_mm(dimension):
     dimension a les attributs .valeur et .unite ; UNITES_EN_MM donne le facteur de conversion.
     """
     return UNITES_EN_MM[dimension.unite] * dimension.valeur
-
+# test ci
 
 def _dimension_ok(obtenue, attendue, plage=None):
     """Dit si la dimension obtenue est juste, les deux étant des dimensions (ou None).
