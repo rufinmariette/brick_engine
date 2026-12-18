@@ -8,11 +8,12 @@ class OllamaEncodeur:
     """Un modèle d'embedding servi par Ollama, derrière l'interface Encodeur."""
 
     def __init__(
-        self, modele: str, prefixe_document: str, prefixe_requete: str
+        self, modele: str, prefixe_document: str, prefixe_requete: str, dimension: int
     ) -> None:
         self.modele = modele
         self.prefixe_document = prefixe_document
         self.prefixe_requete = prefixe_requete
+        self.dimension = dimension
 
     def encoder_documents(self, textes: list[str]) -> np.ndarray:
         r = ollama.embed(

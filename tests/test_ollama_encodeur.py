@@ -63,14 +63,18 @@ def appels_embed(monkeypatch):
 
 
 def test_documents_are_sent_with_document_prefix(appels_embed):
-    encodeur = OllamaEncodeur("m", prefixe_document="doc: ", prefixe_requete="req: ")
+    encodeur = OllamaEncodeur(
+        "m", prefixe_document="doc: ", prefixe_requete="req: ", dimension=768
+    )
     resultat = encodeur.encoder_documents(["a", "b"])
     assert appels_embed == [{"model": "m", "input": ["doc: a", "doc: b"]}]
     assert resultat.shape == (2, 3)
 
 
 def test_query_is_sent_with_query_prefix(appels_embed):
-    encodeur = OllamaEncodeur("m", prefixe_document="doc: ", prefixe_requete="req: ")
+    encodeur = OllamaEncodeur(
+        "m", prefixe_document="doc: ", prefixe_requete="req: ", dimension=768
+    )
     resultat = encodeur.encoder_requete("a")
     assert appels_embed == [{"model": "m", "input": "req: a"}]
     assert resultat.shape == (3,)
@@ -83,6 +87,7 @@ def test_real_ollama_returns_768_dimensions():
         "nomic-embed-text",
         prefixe_document="search_document: ",
         prefixe_requete="search_query: ",
+        dimension=768,
     )
     assert encodeur.encoder_documents(["plate 2 x 4"]).shape == (1, 768)
     assert encodeur.encoder_requete("brique plate").shape == (768,)

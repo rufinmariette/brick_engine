@@ -11,6 +11,8 @@ class Encodeur(Protocol):
     Les erreurs réseau remontent telles quelles.
     """
 
+    dimension: int
+
     def encoder_documents(self, textes: list[str]) -> np.ndarray:
         """Un lot de documents. Renvoie un tableau de forme (len(textes), dimension)."""
         ...
