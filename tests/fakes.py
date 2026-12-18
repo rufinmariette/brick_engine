@@ -1,8 +1,12 @@
 """Faux partagés par les tests."""
 
+import hashlib
 from collections.abc import Callable, Sequence
 from typing import Any
 
+import numpy as np
+
+from lego_engine.encodeur import Encodeur
 from lego_engine.llm import Message, ModeleChat, Reponse
 
 
@@ -35,3 +39,24 @@ class FauxModele:
 
 # Fait vérifier par mypy que le faux suit l'interface : sans cette ligne, il pourrait s'en écarter sans que rien ne le dise.
 _conforme: type[ModeleChat] = FauxModele
+
+
+class FauxEncodeur:
+    """Un Encodeur déterministe : le même texte donne toujours le même vecteur, sans Ollama."""
+
+    def __init__(self, dimension: int = 768) -> None:
+        self.dimension = dimension
+
+    def _vecteur(self, texte: str) -> np.ndarray:
+        # hashlib et non hash() : hash() change à chaque lancement de Python, le vecteur ne serait plus déterministe.
+        graine = int.from_bytes(hashlib.sha256(texte.encode()).digest()[:8])
+        return np.random.default_rng(graine).random(self.dimension)
+
+    def encoder_documents(self, textes: list[str]) -> np.ndarray:
+        return np.array([self._vecteur(texte) for texte in textes])
+
+    def encoder_requete(self, texte: str) -> np.ndarray:
+        return np.array(self._vecteur(texte))
+
+
+_encodeur_conforme: type[Encodeur] = FauxEncodeur
