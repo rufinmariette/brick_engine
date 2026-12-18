@@ -11,7 +11,7 @@ from pgvector.psycopg import register_vector
 
 from lego_engine.encodeur import Encodeur
 from lego_engine.ollama_encodeur import OllamaEncodeur
-from scripts.indexer import MODELE, PREFIXE_DOCUMENT, PREFIXE_REQUETE
+from scripts.indexer import DIMENSION, MODELE, PREFIXE_DOCUMENT, PREFIXE_REQUETE
 
 
 def rechercher(
@@ -29,9 +29,9 @@ def main() -> None:
     requete = sys.argv[1]
     hote = os.environ.get("POSTGRES_HOST", "localhost")
     mot_de_passe = os.environ["POSTGRES_PASSWORD"]
-    encodeur = OllamaEncodeur(MODELE, PREFIXE_DOCUMENT, PREFIXE_REQUETE)
+    encodeur = OllamaEncodeur(MODELE, PREFIXE_DOCUMENT, PREFIXE_REQUETE, DIMENSION)
     with psycopg.connect(
-        f"postgresql://postgres:{mot_de_passe}@{hote}:5432/postgres"
+        host=hote, port=5432, user="postgres", password=mot_de_passe, dbname="postgres"
     ) as conn:
         register_vector(conn)
         results = rechercher(conn, encodeur, requete, 5)
