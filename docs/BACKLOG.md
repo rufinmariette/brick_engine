@@ -49,6 +49,24 @@ Points différés, pas encore traités. Chacun dit ce qu'on a constaté et la pi
   Piste : job de publication sur `main`, avec `packages: write` limité à ce job (le reste du workflow garde
   `contents: read`).
 
+## Indexation et embeddings
+
+- **Reprise de l'indexation sans réencoder.** `indexer` encode chaque lot avant que `ON CONFLICT DO NOTHING` ignore
+  les pièces déjà présentes : relancer le script réencode tout pour rien.
+  Piste : lire les `part_num` déjà en base et ne passer à l'encodeur que les pièces absentes.
+- **Enregistrer le modèle et la dimension avec l'index.** Rien n'indique avec quel modèle les vecteurs ont été
+  produits : changer de modèle sans le dire rend les distances incomparables. Changer de modèle = nouvelle table.
+  Piste : une table de métadonnées (nom du modèle, dimension, préfixes), vérifiée au lancement de l'indexation et de la recherche.
+- **`CREATE TABLE IF NOT EXISTS` ne vérifie pas la dimension.** Si `pieces` existe en `vector(768)` et que
+  l'encodeur en produit 384, la table est conservée et l'insertion échoue plus tard.
+  Piste : comparer la dimension de la colonne (`atttypmod`) à `encodeur.dimension` avant d'insérer.
+- **`maintenance_work_mem` pour la construction de l'index HNSW.** Avec la valeur par défaut, la construction de
+  l'index sur tout le catalogue peut être lente (pgvector le signale dans les logs).
+  Piste : `SET maintenance_work_mem` dans la session qui crée l'index, après mesure.
+- **Texte encodé : ajouter la catégorie ?** Seul le nom est encodé. À décider par la mesure au cours D, pas à l'intuition.
+- **Modèle e5 en F16 plutôt qu'en Q4.** Avec `qllama/multilingual-e5-small:q4_k_m`, deux textes différents donnaient
+  le même vecteur. Piste : tester la variante F16 avant de comparer e5 à nomic.
+
 ## Outillage
 
 - **mypy ne vérifie pas le corps des fonctions non annotées.** mypy le signale par une note (« By default the bodies
