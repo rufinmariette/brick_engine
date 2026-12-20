@@ -73,7 +73,7 @@ def test_ingest_fails_on_orphan_category(tmp_path):
     db = tmp_path / "lego.duckdb"
     with pytest.raises(ValueError, match="part_cat_id inconnu"):
         ingest(db, raw, fetch=False)
-    con = duckdb.connect(str(db))
+    con = duckdb.connect(str(db), read_only=True)
     tables = con.execute("SELECT table_name FROM information_schema.tables").fetchall()
     con.close()
     assert tables == []
