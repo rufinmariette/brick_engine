@@ -51,6 +51,8 @@ Points différés, pas encore traités. Chacun dit ce qu'on a constaté et la pi
 
 ## Indexation et embeddings
 
+- **Deux copies du catalogue (DuckDB et Postgres) : décider s'il faut tout mettre dans Postgres.** Les noms des pièces
+  sont dans les deux bases, et rien ne les resynchronise après une nouvelle ingestion.
 - **Reprise de l'indexation sans réencoder.** `indexer` encode chaque lot avant que `ON CONFLICT DO NOTHING` ignore
   les pièces déjà présentes : relancer le script réencode tout pour rien.
   Piste : lire les `part_num` déjà en base et ne passer à l'encodeur que les pièces absentes.
@@ -66,6 +68,24 @@ Points différés, pas encore traités. Chacun dit ce qu'on a constaté et la pi
 - **Texte encodé : ajouter la catégorie ?** Seul le nom est encodé. À décider par la mesure au cours D, pas à l'intuition.
 - **Modèle e5 en F16 plutôt qu'en Q4.** Avec `qllama/multilingual-e5-small:q4_k_m`, deux textes différents donnaient
   le même vecteur. Piste : tester la variante F16 avant de comparer e5 à nomic.
+
+## Recherche
+
+Mesures sur les 40 requêtes de `requetes_recherche.jsonl` (rappel@5 / rappel@20 / MRR) : trigrammes 0,53 / 0,55 / 0,51 ;
+vecteurs 0,43 / 0,45 / 0,49.
+
+- **Les variantes imprimées noient les pièces de base.** 45 486 pièces sur 64 897 (70 %) ont un `part_num` en `pr` ou
+  `pat`, et elles occupent souvent le top 5 vectoriel. Piste : les écarter par défaut, ou les regrouper avec leur pièce de base.
+- **Les noms ne disent pas à quoi sert la pièce.** Les requêtes vagues échouent avec les deux stratégies (« sword »
+  ne mène pas à « Bar 4L (Lightsaber Blade / Wand) »). Piste : enrichir le texte encodé (catégorie, synonymes, usage).
+- **Le français échoue.** Piste : traduire la requête en anglais avec le LLM, ou un modèle d'embedding multilingue.
+- **L'hybride seul gagnerait peu.** En prenant la meilleure des deux stratégies pour chaque requête, le rappel@5 ne
+  monte qu'à 0,55 : 15 requêtes sur 40 sont à 0 partout. Traiter d'abord les trois points précédents.
+- **Noter la bonne famille de pièce.** « tiny round dot » renvoie des variantes imprimées de la bonne pièce (`98138`),
+  comptées comme fausses. Piste : une seconde métrique par pièce de base, appliquée à toutes les stratégies.
+- **Mesure vectorielle du banc : utiliser la recherche exacte plutôt que l'index HNSW.** L'index est approximatif : le
+  score mélange la qualité du modèle et les voisins manqués par l'index.
+  Piste : désactiver l'index dans la session du banc (`SET enable_indexscan = off`), puis mesurer l'index à part.
 
 ## Outillage
 
