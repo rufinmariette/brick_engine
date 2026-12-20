@@ -1,0 +1,40 @@
+{"id":1,"type":"français","requete":"brique plate 2x4","attendues":["3020"]}
+{"id":2,"type":"exact","requete":"Brick 2 x 4","attendues":["3001"]}
+{"id":3,"type":"exact","requete":"Plate 1 x 2","attendues":["3023"]}
+{"id":4,"type":"exact","requete":"Baseplate 32 x 32","attendues":["3811"]}
+{"id":5,"type":"exact","requete":"Technic Axle 4","attendues":["3705"]}
+{"id":6,"type":"exact","requete":"Plate 2 x 2 Corner","attendues":["2420"]}
+{"id":7,"type":"exact","requete":"Brick Arch 1 x 4","attendues":["3659"]}
+{"id":8,"type":"exact","requete":"Technic Bush","attendues":["3713"]}
+{"id":9,"type":"exact","requete":"Tile 4 x 4","attendues":["1751"]}
+{"id":10,"type":"français","requete":"tuile lisse 1x2","attendues":["3069b"]}
+{"id":11,"type":"français","requete":"plaque de base 32x32","attendues":["3811"]}
+{"id":12,"type":"français","requete":"pente 45 degrés 2x2","attendues":["3039"]}
+{"id":13,"type":"français","requete":"engrenage 24 dents","attendues":["3648a","3648b"]}
+{"id":14,"type":"français","requete":"tête de figurine","attendues":["3626a","3626c"]}
+{"id":15,"type":"français","requete":"siège 2x2","attendues":["4079"]}
+{"id":16,"type":"français","requete":"grand sapin","attendues":["3471"]}
+{"id":17,"type":"dimensions","requete":"2x4","attendues":["3001","3020","87079"]}
+{"id":18,"type":"dimensions","requete":"2 x 4","attendues":["3001","3020","87079"]}
+{"id":19,"type":"dimensions","requete":"1x2","attendues":["3004","3023","3069b"]}
+{"id":20,"type":"dimensions","requete":"1 x 2","attendues":["3004","3023","3069b"]}
+{"id":21,"type":"dimensions","requete":"2x2","attendues":["3003","3022","3068b"]}
+{"id":22,"type":"dimensions","requete":"2 x 2","attendues":["3003","3022","3068b"]}
+{"id":23,"type":"dimensions","requete":"32x32","attendues":["3811"]}
+{"id":24,"type":"dimensions","requete":"32 x 32","attendues":["3811"]}
+{"id":25,"type":"vague","requete":"flat brick 2x4","attendues":["3020"]}
+{"id":26,"type":"vague","requete":"little wedge 1x1 for a roof","attendues":["54200"]}
+{"id":27,"type":"vague","requete":"big board to build a house on","attendues":["3811"]}
+{"id":28,"type":"vague","requete":"thin stick a figure can hold like a sword","attendues":["30374"]}
+{"id":29,"type":"vague","requete":"coffee for a minifigure","attendues":["3899"]}
+{"id":30,"type":"vague","requete":"tiny round dot","attendues":["98138","6141"]}
+{"id":31,"type":"vague","requete":"peg to connect technic beams","attendues":["2780","3673"]}
+{"id":32,"type":"vague","requete":"brick that looks like a stone wall","attendues":["98283"]}
+{"id":33,"type":"faute","requete":"Brik 2 x 4","attendues":["3001"]}
+{"id":34,"type":"faute","requete":"Plaet 1 x 2","attendues":["3023"]}
+{"id":35,"type":"faute","requete":"Basplate 32 x 32","attendues":["3811"]}
+{"id":36,"type":"faute","requete":"Tecnic Axel 4","attendues":["3705"]}
+{"id":37,"type":"faute","requete":"Minfig Haed","attendues":["3626a","3626c"]}
+{"id":38,"type":"faute","requete":"Cheeze Slope","attendues":["54200"]}
+{"id":39,"type":"faute","requete":"Tile Ruond 2 x 2","attendues":["14769","4150"]}
+{"id":40,"type":"faute","requete":"Windscren 2 x 4 x 2","attendues":["3823"]}
