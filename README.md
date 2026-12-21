@@ -70,6 +70,37 @@ puis la réponse. Les points différés sont dans `docs/BACKLOG.md`.
 Ingestion du catalogue Rebrickable dans `data/lego.duckdb` : `.venv/bin/python -m lego_engine.ingest`.
 Serveur MCP en lecture seule sur ce catalogue : voir `CLAUDE.md`.
 
+## Recherche de pièces
+
+Les pièces sont indexées dans Postgres/pgvector (service `db` de Compose, port 5432 publié). Chaque index est une
+table `pieces_<modèle>_<texte>_<corpus>` ; la colonne `nom` contient le texte encodé. `pieces` est l'index d'origine.
+
+| Table | Modèle | Texte encodé | Corpus |
+|---|---|---|---|
+| `pieces` | nomic-embed-text | nom | tout le catalogue |
+| `pieces_nomic_nom_base` | nomic-embed-text | nom | sans les variantes imprimées ou à motif dont la base existe |
+| `pieces_nomic_nomcat_base` | nomic-embed-text | nom (catégorie) | idem |
+
+Prérequis : `data/lego.duckdb` ingérée, `docker compose up -d`, Ollama avec `nomic-embed-text` (et `llama3.2:3b`
+pour `--traduire`), `POSTGRES_PASSWORD` dans l'environnement. À lancer depuis la racine du dépôt :
+
+```bash
+# Indexer (encode chaque texte : long) ; la table est créée si elle n'existe pas, jamais écrasée
+.venv/bin/python -m scripts.indexer --table pieces_nomic_nomcat_base --sans-variantes --avec-categorie
+
+# Créer pieces_nomic_nom_base par copie des vecteurs de pieces, sans réencoder (échoue si la table existe)
+.venv/bin/python -m scripts.deriver_table
+
+# Mesurer une stratégie sur tests/fixtures/requetes_recherche.jsonl (rappel@5, rappel@20, MRR, par type)
+.venv/bin/python -m scripts.evaluer_recherche --strategie vecteurs --table pieces_nomic_nom_base
+.venv/bin/python -m scripts.evaluer_recherche --strategie trigrammes --table pieces_nomic_nom_base --traduire
+```
+
+- `indexer` : `--table` (défaut `pieces`), `--sans-variantes`, `--avec-categorie`.
+- `evaluer_recherche` : `--strategie trigrammes|vecteurs` (obligatoire), `--table` (défaut `pieces`), `--traduire`
+  (traduit chaque requête en anglais avec `llama3.2:3b` avant la recherche, et affiche la traduction).
+  La recherche vectorielle y est exacte (index HNSW désactivé) : elle ne mesure que le corpus et le modèle.
+
 ## Docker
 
 L'image contient les dépendances de prod et `src/` ; `scripts/`, `tests/` et `data/` n'y sont pas.
