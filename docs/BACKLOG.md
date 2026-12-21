@@ -78,14 +78,30 @@ vecteurs 0,43 / 0,45 / 0,49.
   `pat`, et elles occupent souvent le top 5 vectoriel. Piste : les écarter par défaut, ou les regrouper avec leur pièce de base.
 - **Les noms ne disent pas à quoi sert la pièce.** Les requêtes vagues échouent avec les deux stratégies (« sword »
   ne mène pas à « Bar 4L (Lightsaber Blade / Wand) »). Piste : enrichir le texte encodé (catégorie, synonymes, usage).
-- **Le français échoue.** Piste : traduire la requête en anglais avec le LLM, ou un modèle d'embedding multilingue.
+- **Le français : la traduction par `llama3.2:3b` (`--traduire`) abîme les dimensions.** Sur `pieces_nomic_nom_base`,
+  le français passe de 0,38 à 0,81 en vecteurs et de 0,25 à 0,50 en trigrammes, mais le modèle invente
+  (« 2 x 2 » → « 4 »), retire des dimensions (« Windscren 2 x 4 x 2 » → « Windscreen ») ou en ajoute (« 32x32 » →
+  « 32x32 Square ») : dimensions perd 0,09 (vecteurs) et 0,20 (trigrammes). La consigne du prompt ne suffit pas.
+  Piste : ne pas envoyer au LLM les requêtes sans lettres, ou vérifier côté Python que les nombres de la requête
+  sont conservés dans la traduction (sinon garder la requête d'origine).
+- **Modèle d'embedding multilingue : non mesuré.** Nouvelle dimension = nouvelle table, réencodage complet (environ
+  23 min pour 34 431 pièces avec nomic). À comparer à la traduction sur le type français et sur les autres types.
+- **Combiner catégorie et traduction : non mesuré.** `--traduire` n'a été mesuré que sur `pieces_nomic_nom_base`.
+  Piste : `--table pieces_nomic_nomcat_base --traduire`, pour les deux stratégies.
 - **L'hybride seul gagnerait peu.** En prenant la meilleure des deux stratégies pour chaque requête, le rappel@5 ne
   monte qu'à 0,55 : 15 requêtes sur 40 sont à 0 partout. Traiter d'abord les trois points précédents.
 - **Noter la bonne famille de pièce.** « tiny round dot » renvoie des variantes imprimées de la bonne pièce (`98138`),
   comptées comme fausses. Piste : une seconde métrique par pièce de base, appliquée à toutes les stratégies.
-- **Mesure vectorielle du banc : utiliser la recherche exacte plutôt que l'index HNSW.** L'index est approximatif : le
-  score mélange la qualité du modèle et les voisins manqués par l'index.
-  Piste : désactiver l'index dans la session du banc (`SET enable_indexscan = off`), puis mesurer l'index à part.
+- **L'index HNSW coûte 0,13 de rappel@5.** Sur `pieces`, la recherche exacte donne 0,56 au lieu de 0,43 avec l'index
+  (le français passe de 0,00 à 0,38). Le banc mesure désormais en exact (`SET enable_indexscan = off`).
+  Piste : mesurer l'index à part et régler `hnsw.ef_search` (40 par défaut), sur la table utilisée en production.
+- **Rattacher les variantes à leur pièce de base au lieu de les exclure (option B).** L'index `pieces_nomic_nom_base`
+  exclut les variantes `pr`/`pat` dont la base existe (option A′) : une pièce imprimée précise n'est plus trouvable.
+  Piste : ingérer `part_relationships.csv` de Rebrickable (absent de DuckDB), garder toutes les pièces avec une colonne
+  `base`, et dédoublonner les résultats par base. Le banc ne mesure pas ce coût : aucune réponse attendue n'est une
+  variante imprimée.
+- **La regex `(pr|pat)` cherche le motif n'importe où dans `part_num`.** Vérifier qu'aucune pièce de base ne contient
+  `pr` ou `pat` (elle serait prise pour une variante et exclue de `pieces_nomic_nom_base` si la « base » coupée existe).
 
 ## Outillage
 
