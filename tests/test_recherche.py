@@ -1,39 +1,20 @@
-"""Tests de lego_engine.recherche, avec un faux modèle, un faux encodeur et une fausse connexion."""
-
-from contextlib import nullcontext
+"""Tests de lego_engine.recherche, avec un faux encodeur et une fausse connexion."""
 
 import numpy as np
+import pytest
 
-from lego_engine.llm import Reponse
-from lego_engine.recherche import rechercher_pieces
-from tests.fakes import FauxEncodeur, FauxModele
-
-
-class FausseConnexion:
-    """Renvoie toujours les mêmes lignes et garde chaque appel ; le SQL n'est pas exécuté."""
-
-    def __init__(self, lignes):
-        self.lignes = lignes
-        self.appels = []
-
-    def transaction(self):
-        return nullcontext()
-
-    def execute(self, requete, parametres=None):
-        self.appels.append((requete, parametres))
-        return self
-
-    def fetchall(self):
-        return self.lignes
+from lego_engine.dimensions import motif_dimensions
+from lego_engine.recherche import RECHERCHE, rechercher_pieces
+from tests.fakes import FausseConnexion, FauxEncodeur
 
 
-def lancer(conn, k=2):
+def lancer(conn, k=2, dimensions=None):
     return rechercher_pieces(
-        "brique 2x4",
+        "brick 2x4",
         k,
         encodeur=FauxEncodeur(),
-        modele=FauxModele(Reponse(texte='{"requete": "brick 2x4"}')),
         conn=conn,
+        dimensions=dimensions,
     )
 
 
@@ -48,14 +29,35 @@ def test_renvoie_des_pieces_compactes_dans_l_ordre_de_la_base():
     ]
 
 
-def test_encode_la_requete_traduite_et_transmet_k():
+def test_encode_la_requete_et_transmet_k():
     conn = FausseConnexion([])
 
     lancer(conn, k=7)
 
-    vecteur, k = conn.appels[-1][1]
-    np.testing.assert_array_equal(vecteur, FauxEncodeur().encoder_requete("brick 2x4"))
-    assert k == 7
+    parametres = conn.appels[-1][1]
+    np.testing.assert_array_equal(
+        parametres["vecteur"], FauxEncodeur().encoder_requete("brick 2x4")
+    )
+    assert parametres["k"] == 7
+    assert parametres["motif"] is None
+
+
+def test_la_requete_sql_utilise_le_motif_des_dimensions():
+    conn = FausseConnexion([])
+
+    lancer(conn, dimensions="2x4")
+
+    assert conn.appels[-1][1]["motif"] == motif_dimensions("2x4")
+    assert "%(motif)s" in RECHERCHE.as_string(None)
+
+
+def test_des_dimensions_illisibles_levent_une_erreur_avant_la_recherche():
+    conn = FausseConnexion([])
+
+    with pytest.raises(ValueError, match="dimensions illisibles"):
+        lancer(conn, dimensions="grand")
+
+    assert conn.appels == []
 
 
 def test_desactive_l_index_avant_la_recherche():

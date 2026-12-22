@@ -2,6 +2,7 @@
 
 import hashlib
 from collections.abc import Callable, Sequence
+from contextlib import nullcontext
 from typing import Any
 
 import numpy as np
@@ -60,3 +61,21 @@ class FauxEncodeur:
 
 
 _encodeur_conforme: type[Encodeur] = FauxEncodeur
+
+
+class FausseConnexion:
+    """Renvoie toujours les mêmes lignes et garde chaque appel ; le SQL n'est pas exécuté."""
+
+    def __init__(self, lignes):
+        self.lignes = lignes
+        self.appels = []
+
+    def transaction(self):
+        return nullcontext()
+
+    def execute(self, requete, parametres=None):
+        self.appels.append((requete, parametres))
+        return self
+
+    def fetchall(self):
+        return self.lignes

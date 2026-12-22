@@ -3,18 +3,19 @@
 import psycopg
 from psycopg import sql
 
+from lego_engine.dimensions import motif_dimensions
 from lego_engine.encodeur import Encodeur
-from lego_engine.llm import ModeleChat
-from lego_engine.traduction import traduire_requete
 
 TABLE = "pieces_nomic_nomcat_base"
 
+# Le filtre passe avant LIMIT : après, il retirerait des pièces du top k sans les remplacer.
 RECHERCHE = sql.SQL("""
     WITH proches AS (
-        SELECT part_num, embedding <=> %s AS distance
+        SELECT part_num, embedding <=> %(vecteur)s AS distance
         FROM {}
+        WHERE %(motif)s::text IS NULL OR nom ~* %(motif)s
         ORDER BY distance, part_num
-        LIMIT %s
+        LIMIT %(k)s
     )
     SELECT part_num, catalogue.nom, catalogue.categorie
     FROM proches JOIN catalogue USING (part_num)
@@ -27,19 +28,24 @@ def rechercher_pieces(
     k: int,
     *,
     encodeur: Encodeur,
-    modele: ModeleChat,
     conn: psycopg.Connection,
+    dimensions: str | None = None,
 ) -> list[dict[str, str]]:
     """Les k pièces les plus proches de la requête, de la meilleure à la moins bonne : part_num, nom, categorie.
 
-    La requête est traduite en anglais avant l'encodage. `conn` doit avoir été passée à register_vector,
+    Avec `dimensions` (« 2x4 »), seules les pièces dont le nom porte ces dimensions sont classées.
+    La requête doit être en anglais, comme les noms du catalogue. `conn` doit avoir été passée à register_vector,
     et la table `catalogue` exister (scripts.charger_catalogue).
     """
-    vecteur = encodeur.encoder_requete(traduire_requete(modele, requete))
+    parametres = {
+        "vecteur": encodeur.encoder_requete(requete),
+        "k": k,
+        "motif": motif_dimensions(dimensions) if dimensions else None,
+    }
     with conn.transaction():
         # Recherche exacte : l'index HNSW dégrade le rappel. SET LOCAL ne vaut que pour cette transaction.
         conn.execute("SET LOCAL enable_indexscan = off")
-        lignes = conn.execute(RECHERCHE, [vecteur, k]).fetchall()
+        lignes = conn.execute(RECHERCHE, parametres).fetchall()
     return [
         {"part_num": part_num, "nom": nom, "categorie": categorie}
         for part_num, nom, categorie in lignes
