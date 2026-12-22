@@ -100,6 +100,40 @@ pour `--traduire`), `POSTGRES_PASSWORD` dans l'environnement. À lancer depuis l
 - `evaluer_recherche` : `--strategie trigrammes|vecteurs` (obligatoire), `--table` (défaut `pieces`), `--traduire`
   (traduit chaque requête en anglais avec `llama3.2:3b` avant la recherche, et affiche la traduction).
   La recherche vectorielle y est exacte (index HNSW désactivé) : elle ne mesure que le corpus et le modèle.
+  Les notes de chaque requête sont écrites dans `.cache/evaluations/`, et les traductions gardées dans
+  `.cache/traductions/`. La clé dépend du modèle, du prompt et de la requête, pas du code Python de
+  `traduire_requete` : après l'avoir modifié, vider ce dossier.
+
+Analyser les notes enregistrées, sans Postgres ni Ollama :
+
+```bash
+E=.cache/evaluations
+# Fusion des rangs (Reciprocal Rank Fusion) de deux évaluations, écrite dans hybride.json
+.venv/bin/python -m scripts.fusionner $E/VECTEURS.json $E/TRIGRAMMES.json
+# Moyennes avec intervalle de confiance à 95 % (bootstrap sur les requêtes)
+.venv/bin/python -m scripts.comparer $E/*.json
+# Différence appariée, requête par requête : c'est elle qui départage deux configurations
+.venv/bin/python -m scripts.comparer $E/hybride.json --reference $E/VECTEURS.json
+```
+
+Résultats sur `pieces_nomic_nomcat_base`, requêtes traduites (40 requêtes, intervalles à 95 %) :
+
+| Stratégie | rappel@5 | rappel@20 | MRR |
+|---|---|---|---|
+| Trigrammes | 0,53 [0,37 ; 0,68] | 0,61 [0,46 ; 0,75] | 0,52 [0,37 ; 0,66] |
+| **Vecteurs** (retenue) | 0,66 [0,52 ; 0,79] | 0,71 [0,57 ; 0,84] | 0,67 [0,53 ; 0,80] |
+| Hybride | 0,63 [0,49 ; 0,77] | 0,72 [0,58 ; 0,84] | 0,65 [0,50 ; 0,78] |
+
+Différences appariées de rappel@5 : vecteurs − trigrammes +0,13 [+0,02 ; +0,25] ; hybride − vecteurs
+−0,03 [−0,06 ; 0,00]. L'hybride n'apporte aucun gain visible : il n'est pas retenu.
+
+`lego_engine.recherche.rechercher_pieces(requete, k, encodeur=..., modele=..., conn=...)` applique la configuration
+retenue (traduction, vecteurs, recherche exacte) et renvoie `part_num`, `nom` et `categorie`. Elle lit la table
+`catalogue`, à créer une fois :
+
+```bash
+.venv/bin/python -m scripts.charger_catalogue   # échoue si la table existe
+```
 
 ## Docker
 
