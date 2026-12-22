@@ -4,15 +4,17 @@ import json
 
 import pytest
 
+from lego_engine.dimensions import motif_dimensions
 from lego_engine.llm import Reponse
 from scripts import evaluer_recherche
 from scripts.evaluer_recherche import (
+    avec_filtre,
     enregistrer,
     evaluer,
     moyennes,
     traduire_avec_cache,
 )
-from tests.fakes import FauxModele
+from tests.fakes import FausseConnexion, FauxEncodeur, FauxModele
 
 
 def test_moyennes_par_type_et_total():
@@ -65,3 +67,12 @@ def test_enregistrer_garde_les_notes_de_chaque_requete(tmp_path):
     enregistrer(notes, fichier)
 
     assert json.loads(fichier.read_text(encoding="utf-8")) == notes
+
+
+def test_le_filtre_lit_les_dimensions_avant_la_traduction():
+    conn = FausseConnexion([("3022", "Plate 2 x 2", "Plates")])
+    strategie = avec_filtre(conn, FauxEncodeur(), traduire=lambda requete: "plate 4")
+
+    assert strategie("plaque 2 x 2", 20) == ["3022"]
+
+    assert conn.appels[-1][1]["motif"] == motif_dimensions("2x2")

@@ -1,6 +1,6 @@
 """Mesure une stratégie de recherche sur les requêtes de tests/fixtures/requetes_recherche.jsonl.
 
-Usage : POSTGRES_PASSWORD=... .venv/bin/python -m scripts.evaluer_recherche --strategie trigrammes|vecteurs [--table pieces] [--traduire]
+Usage : POSTGRES_PASSWORD=... .venv/bin/python -m scripts.evaluer_recherche --strategie trigrammes|vecteurs [--table pieces] [--traduire] [--filtrer]
 
 La recherche vectorielle est exacte (index HNSW désactivé) : on ne mesure que le corpus et le modèle.
 """
@@ -16,10 +16,13 @@ import psycopg
 from pgvector.psycopg import register_vector
 from psycopg import sql
 
+from lego_engine.dimensions import extraire_dimensions
+from lego_engine.encodeur import Encodeur
 from lego_engine.llm import ModeleChat
 from lego_engine.metriques import rang_reciproque, rappel_a_k
 from lego_engine.ollama_chat import OllamaChat
 from lego_engine.ollama_encodeur import OllamaEncodeur
+from lego_engine.recherche import TABLE, rechercher_pieces
 from lego_engine.traduction import PROMPT, traduire_requete
 from scripts.indexer import DIMENSION, MODELE, PREFIXE_DOCUMENT, PREFIXE_REQUETE
 from scripts.rechercher import rechercher
@@ -71,6 +74,27 @@ def avec_traduction(
         return strategie(traduction, limite)
 
     return strategie_traduite
+
+
+def avec_filtre(
+    conn: psycopg.Connection, encodeur: Encodeur, traduire: Callable[[str], str]
+) -> Strategie:
+    """La recherche de l'application, filtrée sur les dimensions lues dans la requête d'origine.
+
+    Les lire avant la traduction, qui les abîme parfois, permet de ne mesurer que le filtre.
+    """
+
+    def strategie_filtree(requete: str, limite: int) -> list[str]:
+        pieces = rechercher_pieces(
+            traduire(requete),
+            limite,
+            encodeur=encodeur,
+            conn=conn,
+            dimensions=extraire_dimensions(requete),
+        )
+        return [piece["part_num"] for piece in pieces]
+
+    return strategie_filtree
 
 
 def evaluer(cas: list[dict], strategie: Strategie) -> list[dict]:
@@ -136,7 +160,14 @@ def main() -> None:
     )
     parser.add_argument("--table", default="pieces")
     parser.add_argument("--traduire", action="store_true")
+    parser.add_argument(
+        "--filtrer",
+        action="store_true",
+        help=f"filtre sur les dimensions de la requête (vecteurs, table {TABLE})",
+    )
     args = parser.parse_args()
+    if args.filtrer and (args.strategie, args.table) != ("vecteurs", TABLE):
+        parser.error(f"--filtrer demande --strategie vecteurs --table {TABLE}")
 
     cas = [
         json.loads(ligne) for ligne in REQUETES.read_text(encoding="utf-8").splitlines()
@@ -165,10 +196,23 @@ def main() -> None:
                 ligne[0]
                 for ligne in rechercher(conn, encodeur, requete, limite, args.table)
             ]
-        if args.traduire:
+        if args.filtrer:
+            modele = OllamaChat(MODELE_CHAT)
+            strategie = avec_filtre(
+                conn,
+                encodeur,
+                lambda requete: (
+                    traduire_avec_cache(modele, MODELE_CHAT, requete)
+                    if args.traduire
+                    else requete
+                ),
+            )
+        elif args.traduire:
             strategie = avec_traduction(strategie, OllamaChat(MODELE_CHAT), MODELE_CHAT)
         notes = evaluer(cas, strategie)
-    suffixe = "_traduit" if args.traduire else ""
+    suffixe = ("_traduit" if args.traduire else "") + (
+        "_filtre" if args.filtrer else ""
+    )
     enregistrer(notes, EVALUATIONS / f"{args.strategie}_{args.table}{suffixe}.json")
     afficher(notes)
 
