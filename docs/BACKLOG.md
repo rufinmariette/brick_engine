@@ -51,8 +51,9 @@ Points différés, pas encore traités. Chacun dit ce qu'on a constaté et la pi
 
 ## Indexation et embeddings
 
-- **Deux copies du catalogue (DuckDB et Postgres) : décider s'il faut tout mettre dans Postgres.** Les noms des pièces
-  sont dans les deux bases, et rien ne les resynchronise après une nouvelle ingestion.
+- **Catalogue présent dans DuckDB et dans la table Postgres `catalogue` : décider si DuckDB reste nécessaire.** Les noms
+  et les catégories sont dans les deux bases, et rien ne les resynchronise après une nouvelle ingestion
+  (`charger_catalogue` échoue si la table existe).
 - **Reprise de l'indexation sans réencoder.** `indexer` encode chaque lot avant que `ON CONFLICT DO NOTHING` ignore
   les pièces déjà présentes : relancer le script réencode tout pour rien.
   Piste : lire les `part_num` déjà en base et ne passer à l'encodeur que les pièces absentes.
@@ -65,7 +66,6 @@ Points différés, pas encore traités. Chacun dit ce qu'on a constaté et la pi
 - **`maintenance_work_mem` pour la construction de l'index HNSW.** Avec la valeur par défaut, la construction de
   l'index sur tout le catalogue peut être lente (pgvector le signale dans les logs).
   Piste : `SET maintenance_work_mem` dans la session qui crée l'index, après mesure.
-- **Texte encodé : ajouter la catégorie ?** Seul le nom est encodé. À décider par la mesure au cours D, pas à l'intuition.
 - **Modèle e5 en F16 plutôt qu'en Q4.** Avec `qllama/multilingual-e5-small:q4_k_m`, deux textes différents donnaient
   le même vecteur. Piste : tester la variante F16 avant de comparer e5 à nomic.
 
@@ -86,10 +86,14 @@ vecteurs 0,43 / 0,45 / 0,49.
   sont conservés dans la traduction (sinon garder la requête d'origine).
 - **Modèle d'embedding multilingue : non mesuré.** Nouvelle dimension = nouvelle table, réencodage complet (environ
   23 min pour 34 431 pièces avec nomic). À comparer à la traduction sur le type français et sur les autres types.
-- **Combiner catégorie et traduction : non mesuré.** `--traduire` n'a été mesuré que sur `pieces_nomic_nom_base`.
-  Piste : `--table pieces_nomic_nomcat_base --traduire`, pour les deux stratégies.
-- **L'hybride seul gagnerait peu.** En prenant la meilleure des deux stratégies pour chaque requête, le rappel@5 ne
-  monte qu'à 0,55 : 15 requêtes sur 40 sont à 0 partout. Traiter d'abord les trois points précédents.
+- **Gains de la catégorie et de la traduction : non prouvés sur le total.** En rappel@5 (différences appariées, 95 %) :
+  catégorie +0,02 [−0,03 ; +0,08], traduction +0,07 [−0,04 ; +0,19] sur `pieces_nomic_nomcat_base`. La traduction aide
+  le français (+0,50) et nuit un peu aux dimensions (−0,08). Piste : davantage de requêtes, surtout en français.
+- **Hybride écarté sur 40 requêtes ; à remesurer si le banc grandit.** Fusion des rangs : rappel@5 de 0,63 contre 0,66
+  pour les vecteurs seuls ; la meilleure des deux stratégies par requête ne donnerait que 0,68. Piste : fusion
+  pondérée, `poids / (60 + rang)`, à régler sur d'autres requêtes que celles du banc.
+- **Le cache des traductions ignore le code autour du LLM.** Une correction dans `traduire_requete` sans changement du
+  prompt relit les anciennes traductions. Piste : ne garder que la sortie brute du LLM, et corriger après la lecture.
 - **Noter la bonne famille de pièce.** « tiny round dot » renvoie des variantes imprimées de la bonne pièce (`98138`),
   comptées comme fausses. Piste : une seconde métrique par pièce de base, appliquée à toutes les stratégies.
 - **L'index HNSW coûte 0,13 de rappel@5.** Sur `pieces`, la recherche exacte donne 0,56 au lieu de 0,43 avec l'index
