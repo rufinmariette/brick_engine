@@ -99,6 +99,8 @@ pour `--traduire`), `POSTGRES_PASSWORD` dans l'environnement. À lancer depuis l
 - `indexer` : `--table` (défaut `pieces`), `--sans-variantes`, `--avec-categorie`.
 - `evaluer_recherche` : `--strategie trigrammes|vecteurs` (obligatoire), `--table` (défaut `pieces`), `--traduire`
   (traduit chaque requête en anglais avec `llama3.2:3b` avant la recherche, et affiche la traduction).
+  `--filtrer` ne classe que les pièces qui ont les dimensions lues dans la requête d'origine (vecteurs,
+  `pieces_nomic_nomcat_base`).
   La recherche vectorielle y est exacte (index HNSW désactivé) : elle ne mesure que le corpus et le modèle.
   Les notes de chaque requête sont écrites dans `.cache/evaluations/`, et les traductions gardées dans
   `.cache/traductions/`. La clé dépend du modèle, du prompt et de la requête, pas du code Python de
@@ -127,9 +129,20 @@ Résultats sur `pieces_nomic_nomcat_base`, requêtes traduites (40 requêtes, in
 Différences appariées de rappel@5 : vecteurs − trigrammes +0,13 [+0,02 ; +0,25] ; hybride − vecteurs
 −0,03 [−0,06 ; 0,00]. L'hybride n'apporte aucun gain visible : il n'est pas retenu.
 
-`lego_engine.recherche.rechercher_pieces(requete, k, encodeur=..., modele=..., conn=...)` applique la configuration
-retenue (traduction, vecteurs, recherche exacte) et renvoie `part_num`, `nom` et `categorie`. Elle lit la table
-`catalogue`, à créer une fois :
+Filtre de dimensions (`--filtrer`), avec moins sans : rappel@5 +0,04 [0,00 ; +0,10], soit 0,70 contre 0,66. Deux requêtes
+sur 40 progressent, aucune ne recule. Le gain n'est pas prouvé ; le filtre est gardé parce qu'il n'a rien dégradé.
+
+`lego_engine.recherche.rechercher_pieces(requete, k, encodeur=..., conn=...)` applique la configuration
+retenue (vecteurs, recherche exacte) à une requête en anglais, et renvoie `part_num`, `nom` et `categorie`.
+Avec `dimensions="2x4"`, elle ne classe que les pièces dont le nom porte ces dimensions (dans les deux ordres, quelle
+que soit la hauteur si elle n'est pas demandée).
+`lego_engine.outils.OutilsCatalogue(encodeur, conn).rechercher_pieces(requete, dimensions)` en est la version
+pour l'agent : le modèle ne voit que ces deux paramètres, et doit écrire `requete` en anglais. La classe porte aussi
+`compter_pieces` (total d'une liste, erreur si une pièce n'existe pas) et `verifier_compatibilite` (même gamme ou non,
+sans dire si les pièces s'emboîtent). `scripts.tester_choix_outil` mesure si le modèle choisit le bon outil, sur
+8 demandes (Ollama seul, rien n'est exécuté).
+
+La recherche et les outils lisent la table `catalogue`, à créer une fois :
 
 ```bash
 .venv/bin/python -m scripts.charger_catalogue   # échoue si la table existe
