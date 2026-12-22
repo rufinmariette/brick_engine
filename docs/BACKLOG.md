@@ -21,6 +21,20 @@ Points différés, pas encore traités. Chacun dit ce qu'on a constaté et la pi
 - **Appel d'outil inutile malgré la docstring.** Avec `llama3.2:3b`, une question générale (« Explique-moi ce
   qu'est LEGO ») peut encore déclencher `search_parts`. Piste : précisions dans la description de l'outil (seul
   le texte avant `Args:` est transmis), ou consigne dans le prompt système.
+- **Choix d'outil avec `llama3.2:3b` : bon outil 5/8, bons arguments 3/5, bonne requête 2/3**
+  (`scripts.tester_choix_outil`, un seul passage). Constats, à confirmer sur plus de demandes :
+  - `dimensions` n'est jamais rempli (0 sur 2) : le filtre reste inactif. Piste : l'outil lit les dimensions dans
+    `requete` avec `extraire_dimensions` quand le paramètre manque.
+  - L'exemple de la docstring (« plate 2x4 ») semble fuiter : « brique 1 x 6 » devient « plate 1 x 6 », et « Merci » déclenche
+    « plate 2x4 ». Piste : comparer avec et sans exemple.
+  - Un outil est appelé sans nécessité 2 fois sur 2. Piste : consigne système, ou étape qui décide d'abord s'il faut un outil.
+  - Un appel mal formé (JSON sans ses accolades finales) arrive comme du texte : `run_agent` le prend pour la réponse
+    finale. Piste : détecter ce cas et redemander l'appel.
+- **Retirer le paramètre `dimensions` si le code l'extrait de la requête.** Il ferait doublon, et le modèle ne l'a jamais
+  rempli. Piste : ne garder que `requete` dans le schéma, comme pour `k`, puis relancer `scripts.tester_choix_outil`.
+- **`ollama` appauvrit le schéma des outils.** La conversion d'une fonction ne garde que le type et la description de
+  chaque paramètre : une valeur par défaut reste obligatoire, et la forme des éléments d'une liste (`items`) est perdue.
+  Piste : fournir un schéma complet, écrit ou produit par Pydantic, au lieu de la fonction.
 
 ## Évaluation
 
@@ -94,6 +108,15 @@ vecteurs 0,43 / 0,45 / 0,49.
   pondérée, `poids / (60 + rang)`, à régler sur d'autres requêtes que celles du banc.
 - **Le cache des traductions ignore le code autour du LLM.** Une correction dans `traduire_requete` sans changement du
   prompt relit les anciennes traductions. Piste : ne garder que la sortie brute du LLM, et corriger après la lecture.
+- **Le banc mesure des requêtes traduites, alors que l'outil reçoit celles écrites par l'agent.** Le rappel@5 de 0,70 avec
+  filtre ne vaut donc pas pour l'agent. Piste : remesurer sur ces dernières, en faisant écrire les 40 requêtes par l'agent.
+- **Filtre de couleur : les données manquent.** DuckDB contient `colors`, `parts` et `part_categories`, mais rien ne relie
+  une pièce à ses couleurs. Piste : ingérer `elements.csv` de Rebrickable (pièce, couleur), puis filtrer en SQL avant de
+  classer, comme pour les dimensions. À décider : que faire d'un nom de couleur inconnu (voir « Normalisation des couleurs »).
+- **Le filtre de dimensions accepte toutes les hauteurs.** « 2x4 » garde « Rock Panel 2 x 4 x 4 », classé 2e. Piste :
+  comparer à un filtre strict, sur un banc plus grand : trop peu de requêtes changent sur 40 pour départager les deux.
+- **Le filtre de dimensions lit tout le nom.** « 2x2 » garde « Technic Brick 4 x 4 with 2 x 2 Opening ». Piste : ne
+  comparer que les premières dimensions du nom.
 - **Noter la bonne famille de pièce.** « tiny round dot » renvoie des variantes imprimées de la bonne pièce (`98138`),
   comptées comme fausses. Piste : une seconde métrique par pièce de base, appliquée à toutes les stratégies.
 - **L'index HNSW coûte 0,13 de rappel@5.** Sur `pieces`, la recherche exacte donne 0,56 au lieu de 0,43 avec l'index
