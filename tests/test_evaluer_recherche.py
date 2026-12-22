@@ -1,8 +1,18 @@
-"""Tests de scripts.evaluer_recherche : moyennes par type, avec une fausse recherche."""
+"""Tests de scripts.evaluer_recherche : moyennes par type et cache des traductions, avec des faux."""
+
+import json
 
 import pytest
 
-from scripts.evaluer_recherche import evaluer, moyennes
+from lego_engine.llm import Reponse
+from scripts import evaluer_recherche
+from scripts.evaluer_recherche import (
+    enregistrer,
+    evaluer,
+    moyennes,
+    traduire_avec_cache,
+)
+from tests.fakes import FauxModele
 
 
 def test_moyennes_par_type_et_total():
@@ -22,3 +32,36 @@ def test_moyennes_par_type_et_total():
     assert resultat["total"] == pytest.approx(
         {"rappel@5": 2 / 3, "rappel@20": 2 / 3, "MRR": 0.5}
     )
+
+
+def test_traduire_avec_cache_n_appelle_le_modele_qu_une_fois(tmp_path):
+    modele = FauxModele(Reponse(texte='{"requete": "roof"}'))
+
+    premiere = traduire_avec_cache(modele, "m", "toit", tmp_path)
+    seconde = traduire_avec_cache(modele, "m", "toit", tmp_path)
+
+    assert premiere == seconde == "roof"
+    assert len(modele.appels) == 1
+
+
+def test_changer_la_requete_le_modele_ou_le_prompt_relance_la_traduction(
+    tmp_path, monkeypatch
+):
+    modele = FauxModele(
+        *[Reponse(texte=f'{{"requete": "{texte}"}}') for texte in "abcd"]
+    )
+
+    assert traduire_avec_cache(modele, "m1", "toit", tmp_path) == "a"
+    assert traduire_avec_cache(modele, "m1", "mur", tmp_path) == "b"
+    assert traduire_avec_cache(modele, "m2", "toit", tmp_path) == "c"
+    monkeypatch.setattr(evaluer_recherche, "PROMPT", "autre prompt")
+    assert traduire_avec_cache(modele, "m1", "toit", tmp_path) == "d"
+
+
+def test_enregistrer_garde_les_notes_de_chaque_requete(tmp_path):
+    notes = [{"id": 1, "type": "français", "rappel@5": 0.5}]
+    fichier = tmp_path / "evaluations" / "essai.json"
+
+    enregistrer(notes, fichier)
+
+    assert json.loads(fichier.read_text(encoding="utf-8")) == notes

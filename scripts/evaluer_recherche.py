@@ -6,6 +6,7 @@ La recherche vectorielle est exacte (index HNSW désactivé) : on ne mesure que 
 """
 
 import argparse
+import hashlib
 import json
 import os
 from collections.abc import Callable
@@ -19,13 +20,15 @@ from lego_engine.llm import ModeleChat
 from lego_engine.metriques import rang_reciproque, rappel_a_k
 from lego_engine.ollama_chat import OllamaChat
 from lego_engine.ollama_encodeur import OllamaEncodeur
-from lego_engine.traduction import traduire_requete
+from lego_engine.traduction import PROMPT, traduire_requete
 from scripts.indexer import DIMENSION, MODELE, PREFIXE_DOCUMENT, PREFIXE_REQUETE
 from scripts.rechercher import rechercher
 
 REQUETES = Path("tests/fixtures/requetes_recherche.jsonl")
 LIMITE = 20
 MODELE_CHAT = "llama3.2:3b"
+CACHE = Path(".cache/traductions")
+EVALUATIONS = Path(".cache/evaluations")
 
 # Une stratégie : (requête, nombre de résultats) -> part_num, du meilleur au moins bon.
 Strategie = Callable[[str, int], list[str]]
@@ -42,11 +45,28 @@ def rechercher_trigrammes(
     return [ligne[0] for ligne in lignes]
 
 
-def avec_traduction(strategie: Strategie, modele: ModeleChat) -> Strategie:
+def traduire_avec_cache(
+    modele: ModeleChat, nom_modele: str, requete: str, dossier: Path = CACHE
+) -> str:
+    """La traduction enregistrée pour ce modèle, ce prompt et cette requête ; calculée et enregistrée au premier appel."""
+    brut = json.dumps([nom_modele, PROMPT, requete], ensure_ascii=False)
+    fichier = dossier / f"{hashlib.sha256(brut.encode('utf-8')).hexdigest()}.json"
+    if fichier.exists():
+        return json.loads(fichier.read_text(encoding="utf-8"))["traduction"]
+    traduction = traduire_requete(modele, requete)
+    dossier.mkdir(parents=True, exist_ok=True)
+    contenu = {"requete": requete, "traduction": traduction}
+    fichier.write_text(json.dumps(contenu, ensure_ascii=False), encoding="utf-8")
+    return traduction
+
+
+def avec_traduction(
+    strategie: Strategie, modele: ModeleChat, nom_modele: str
+) -> Strategie:
     """La même stratégie, appliquée à la requête traduite en anglais ; affiche chaque traduction."""
 
     def strategie_traduite(requete: str, limite: int) -> list[str]:
-        traduction = traduire_requete(modele, requete)
+        traduction = traduire_avec_cache(modele, nom_modele, requete)
         print(f"{requete!r} -> {traduction!r}")
         return strategie(traduction, limite)
 
@@ -70,18 +90,29 @@ def evaluer(cas: list[dict], strategie: Strategie) -> list[dict]:
     return notes
 
 
-def moyennes(notes: list[dict]) -> dict[str, dict[str, float]]:
-    """La moyenne de chaque métrique, par type de requête puis sur l'ensemble (« total »)."""
+def enregistrer(notes: list[dict], fichier: Path) -> None:
+    """Écrit les notes de chaque requête, pour les analyser sans relancer les recherches."""
+    fichier.parent.mkdir(parents=True, exist_ok=True)
+    fichier.write_text(json.dumps(notes, ensure_ascii=False), encoding="utf-8")
+
+
+def par_type(notes: list[dict]) -> dict[str, list[dict]]:
+    """Les notes groupées par type de requête, puis toutes ensemble (« total »)."""
     groupes: dict[str, list[dict]] = {}
     for note in notes:
         groupes.setdefault(note["type"], []).append(note)
     groupes["total"] = notes
+    return groupes
+
+
+def moyennes(notes: list[dict]) -> dict[str, dict[str, float]]:
+    """La moyenne de chaque métrique, par type de requête puis sur l'ensemble (« total »)."""
     return {
         nom: {
             m: sum(n[m] for n in groupe) / len(groupe)
             for m in ("rappel@5", "rappel@20", "MRR")
         }
-        for nom, groupe in groupes.items()
+        for nom, groupe in par_type(notes).items()
     }
 
 
@@ -135,8 +166,11 @@ def main() -> None:
                 for ligne in rechercher(conn, encodeur, requete, limite, args.table)
             ]
         if args.traduire:
-            strategie = avec_traduction(strategie, OllamaChat(MODELE_CHAT))
-        afficher(evaluer(cas, strategie))
+            strategie = avec_traduction(strategie, OllamaChat(MODELE_CHAT), MODELE_CHAT)
+        notes = evaluer(cas, strategie)
+    suffixe = "_traduit" if args.traduire else ""
+    enregistrer(notes, EVALUATIONS / f"{args.strategie}_{args.table}{suffixe}.json")
+    afficher(notes)
 
 
 if __name__ == "__main__":
