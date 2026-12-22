@@ -7,7 +7,7 @@ Potentiellement avec création de plans d'impression 3D.
 Cela passera par une partie LLM et une partie Python déterministe.
 On va utiliser Docker et aucun cloud. Pas d'accès à mon compte gcloud connecté, il s'agit de mon compte pro, et je réalise ce projet à titre personnel.
 Toute modification passe par des tests.
-Mon but est également d'apprendre en réalisant ce projet: avant de modifier plus d’un fichier, propose un plan et attends mon accord ; explique chaque choix de conception en 3 lignes ; n’écris pas les tests à ma place sauf demande.
+Mon but est également d'apprendre en réalisant ce projet: avant de modifier plus d’un fichier, propose un plan et attends mon accord ; explique chaque choix de conception en 3 lignes ; tu peux me laisser écrire des tests si c'est pertinent, mais laisse moi en priorité des TODO sur le code lui meme.
 
 Nettoyage de fin de cours : commits libres (petits, sans mention d'IA), et aucun TODO à me laisser.
 
