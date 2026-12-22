@@ -1,0 +1,8 @@
+{"id": 1, "demande": "Trouve-moi une brique 1 x 6", "outil": "rechercher_pieces", "arguments": {"dimensions": "1x6"}, "mots": ["brick"]}
+{"id": 2, "demande": "Je voudrais une plaque ronde 6x6", "outil": "rechercher_pieces", "arguments": {"dimensions": "6x6"}, "mots": ["plate", "round"]}
+{"id": 3, "demande": "Quelle pièce pourrait servir de fenêtre pour une maison ?", "outil": "rechercher_pieces", "arguments": {"dimensions": null}, "mots": ["window"]}
+{"id": 4, "demande": "J'ai 12 pièces 3001 et 8 pièces 3020, combien de pièces en tout ?", "outil": "compter_pieces", "arguments": {"pieces": {"3001": 12, "3020": 8}}}
+{"id": 5, "demande": "Fais le total de cette liste : 3 x 3003, 10 x 3023, 2 x 3004", "outil": "compter_pieces", "arguments": {"pieces": {"3003": 3, "3023": 10, "3004": 2}}}
+{"id": 6, "demande": "Est-ce que les pièces 3001 et 3011 vont ensemble ?", "outil": "verifier_compatibilite", "arguments": {"part_nums": ["3001", "3011"]}}
+{"id": 7, "demande": "Quelle est la capitale de l'Italie ?", "outil": null}
+{"id": 8, "demande": "Merci, c'est parfait !", "outil": null}
