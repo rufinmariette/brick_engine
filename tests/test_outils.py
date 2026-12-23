@@ -4,6 +4,7 @@ import numpy as np
 import pytest
 from ollama._utils import convert_function_to_tool
 
+from lego_engine.dimensions import motif_dimensions
 from lego_engine.outils import OutilsCatalogue
 from tests.fakes import FausseConnexion, FauxEncodeur
 
@@ -13,12 +14,12 @@ def schema(outil):
     return convert_function_to_tool(outil).model_dump(exclude_none=True)["function"]
 
 
-def test_le_modele_ne_voit_que_la_requete_et_les_dimensions_facultatives():
+def test_le_modele_ne_voit_que_la_requete():
     outils = OutilsCatalogue(FauxEncodeur(), FausseConnexion([]))
 
     parametres = schema(outils.rechercher_pieces)["parameters"]
 
-    assert list(parametres["properties"]) == ["requete", "dimensions"]
+    assert list(parametres["properties"]) == ["requete"]
     assert parametres["required"] == ["requete"]
 
 
@@ -46,6 +47,34 @@ def test_transmet_la_requete_intacte_et_demande_cinq_pieces():
         parametres["vecteur"], FauxEncodeur().encoder_requete("brick 2 x 4")
     )
     assert parametres["k"] == 5
+
+
+@pytest.mark.parametrize(
+    ("requete", "motif"),
+    [("plate 2 x 4", motif_dimensions("2x4")), ("window", None)],
+)
+def test_filtre_sur_les_dimensions_lues_dans_la_requete(requete, motif):
+    conn = FausseConnexion([])
+
+    OutilsCatalogue(FauxEncodeur(), conn).rechercher_pieces(requete)
+
+    assert conn.appels[-1][1]["motif"] == motif
+
+
+def test_la_recherche_donne_une_ligne_par_piece():
+    conn = FausseConnexion(
+        [("3001", "Brick 2 x 4", "Bricks"), ("3020", "Plate 2 x 4", "Plates")]
+    )
+
+    resultat = OutilsCatalogue(FauxEncodeur(), conn).rechercher_pieces("2 x 4")
+
+    assert resultat == "3001 | Brick 2 x 4 | Bricks\n3020 | Plate 2 x 4 | Plates"
+
+
+def test_une_recherche_sans_resultat_le_dit():
+    outils = OutilsCatalogue(FauxEncodeur(), FausseConnexion([]))
+
+    assert outils.rechercher_pieces("brick 99 x 99") == "Aucune pièce trouvée."
 
 
 def outils_avec(*lignes):

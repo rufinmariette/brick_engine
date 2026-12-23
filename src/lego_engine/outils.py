@@ -5,6 +5,7 @@ from typing import Any
 import psycopg
 
 from lego_engine import recherche
+from lego_engine.dimensions import extraire_dimensions
 from lego_engine.encodeur import Encodeur
 
 NB_RESULTATS = 5
@@ -25,27 +26,30 @@ class OutilsCatalogue:
         self.encodeur = encodeur
         self.conn = conn
 
-    def rechercher_pieces(
-        self, requete: str, dimensions: str | None = None
-    ) -> list[dict[str, str]]:
+    def rechercher_pieces(self, requete: str) -> str:
         """Utilise cet outil quand tu cherches une pièce LEGO à partir de son nom ou d'un terme qui la décrit
         ("brick", "plate 1 x 2") et que tu n'as pas encore son numéro, ou quand tu cherches à identifier quelles pièces existantes répondent à ton besoin.
         Les noms du catalogue Rebrickable sont en anglais : cherche avec des mots anglais.
         Tu peux décrire la pièce ou son usage.
         N'appelle pas cet outil pour avoir des informations générales.
-        Il renvoie maximum 5 pièces proches, de la plus proche à la moins proche (il peut se tromper).
+        Il renvoie maximum 5 pièces proches, de la plus proche à la moins proche (il peut se tromper), une par ligne : numéro | nom | catégorie.
         Si le résultat ne te satisfait pas, tu peux le rappeler avec une requete reformulée.
 
         Args:
-            requete: type de pièce en anglais, suivi de ses dimensions recopiées telles quelles s'il y en a. exemple : pour "brique plate 2x4", appelle cet outil avec requete="plate 2x4".
-            dimensions: seulement si la demande en contient : les dimensions exactes, comme "2x4" ou "2x4x3". Les pièces qui ne les ont pas sont écartées.
+            requete: type de pièce en anglais, suivi de ses dimensions recopiées telles quelles s'il y en a. exemple : pour "brique plate 2x4", appelle cet outil avec requete="plate 2x4". Les pièces qui n'ont pas ces dimensions sont écartées.
         """
-        return recherche.rechercher_pieces(
+        pieces = recherche.rechercher_pieces(
             requete,
             NB_RESULTATS,
             encodeur=self.encodeur,
             conn=self.conn,
-            dimensions=dimensions,
+            dimensions=extraire_dimensions(requete),
+        )
+        if not pieces:
+            return "Aucune pièce trouvée."
+        # Une ligne par pièce plutôt que du JSON, qui répète les clés : le modèle relit ce texte à chaque étape.
+        return "\n".join(
+            f"{p['part_num']} | {p['nom']} | {p['categorie']}" for p in pieces
         )
 
     def compter_pieces(self, pieces: list[dict[str, Any]]) -> int:
