@@ -1,0 +1,4 @@
+{"id": 1, "demande": "Trouve une brique 2x4 et une plaque 1x6. J'en prends 3 de chaque : combien de pièces au total ?", "attendus": ["3001", "3666", "6"]}
+{"id": 2, "demande": "Il me faut 4 briques 1x2, 5 plaques 2x2 et 7 briques 1x1. Donne les numéros et le total.", "attendus": ["3004", "3022", "3005", "16"]}
+{"id": 3, "demande": "Trouve une brique 2x4 classique et une brique Duplo 2x4. Sont-elles de la même gamme ?", "attendus": ["3001", "3011"]}
+{"id": 4, "demande": "Les pièces 3001 et 3011 sont-elles de la même gamme ? Si non, trouve une brique Duplo 2x2 pour remplacer la 3001.", "attendus": ["3437"]}
