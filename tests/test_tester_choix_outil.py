@@ -3,7 +3,7 @@
 import pytest
 
 from lego_engine.llm import AppelOutil
-from scripts.tester_choix_outil import noter
+from scripts.tester_choix_outil import demandes_instables, noter
 
 RECHERCHE = {
     "outil": "rechercher_pieces",
@@ -16,11 +16,10 @@ COMPTE = {"outil": "compter_pieces", "arguments": {"pieces": {"3001": 12}}}
 @pytest.mark.parametrize(
     ("arguments", "arguments_ok", "requete_ok"),
     [
-        ({"requete": "brick 1 x 6", "dimensions": "1 x 6"}, True, True),
-        ({"requete": "brick 1x6"}, False, True),
-        ({"requete": "brique 1x6", "dimensions": "1x6"}, True, False),
-        ({"requete": "brick", "dimensions": "1x6"}, True, False),
-        ({"requete": "brick 1x6", "dimensions": "1x6", "k": 3}, False, True),
+        ({"requete": "brick 1 x 6"}, True, True),
+        ({"requete": "brique 1x6"}, True, False),
+        ({"requete": "brick"}, False, False),
+        ({"requete": "brick 1x6", "k": 3}, False, True),
     ],
 )
 def test_note_une_recherche(arguments, arguments_ok, requete_ok):
@@ -46,3 +45,17 @@ def test_note_un_comptage(pieces, attendu):
 def test_sans_outil_attendu_seule_l_abstention_est_juste():
     assert noter({"outil": None}, [])["outil"] is True
     assert noter({"outil": None}, [AppelOutil("compter_pieces", {})])["outil"] is False
+
+
+def test_une_demande_est_instable_si_un_seul_passage_differe():
+    def chercher(requete):
+        return [AppelOutil("rechercher_pieces", {"requete": requete})]
+
+    passages = [
+        [chercher("brick"), chercher("plate"), []],
+        [chercher("brick"), chercher("plate"), []],
+        [chercher("brick"), chercher("round plate"), chercher("ok")],
+    ]
+
+    assert demandes_instables(passages) == 2
+    assert demandes_instables(passages[:1]) == 0
