@@ -45,15 +45,27 @@ Le banc affiche quatre tableaux :
 ## Agent
 
 `lego_engine.agent.run_agent(question, modele, outils)` pose une question au modèle et lui laisse appeler des outils
-du catalogue : il boucle jusqu'à une réponse sans demande d'outil, ou jusqu'à `max_etapes` appels au modèle
-(5 par défaut), puis lève `EtapesEpuiseesError`. Il renvoie le couple `(réponse, conversation)`.
+du catalogue, jusqu'à une réponse sans demande d'outil. Il renvoie le couple `(réponse, conversation)`.
 
-- `modele` est un `ModeleChat` (`lego_engine.llm`), par exemple `OllamaChat("llama3.2:3b")` (`lego_engine.ollama_chat`).
+- `modele` est un `ModeleChat` (`lego_engine.llm`), par exemple `OllamaChat()` (`lego_engine.ollama_chat`), dont les valeurs par
+  défaut sont `qwen3.5:4b`, sans réflexion, avec une fenêtre de 8192 tokens (`num_ctx`). Au-delà de la fenêtre, Ollama
+  retire sans erreur le début de la conversation, donc la question.
 - `outils` est un dictionnaire `nom -> fonction`. Les fonctions de `lego_engine.server` (`search_parts`, `get_part`)
   conviennent : `ollama` en tire le schéma de l'outil, avec la description (le texte avant `Args:`) et les arguments
   (la section `Args:`). La section `Returns:` n'est pas transmise au modèle.
-- Un outil inconnu ou qui lève une exception n'arrête pas l'agent : le modèle reçoit un message d'erreur textuel.
 - Un résultat de type dict ou liste est envoyé en JSON, les autres avec `str()`.
+
+Quand l'agent ne peut pas répondre, il lève `AgentArreteError`, qui porte la conversation (`messages`) :
+
+| Situation | Ce que fait l'agent |
+|---|---|
+| Outil inconnu, ou qui lève `TypeError` ou `ValueError` (arguments refusés) | renvoie l'erreur au modèle ; s'arrête si l'étape suivante est aussi en erreur |
+| Réponse vide, ou appel d'outil écrit en JSON dans le texte | prévient le modèle ; s'arrête si l'étape suivante est aussi en erreur |
+| Même appel (outil et arguments) demandé à nouveau, à la suite ou non | 2e fois : prévient le modèle sans exécuter l'outil ; 3e fois : s'arrête |
+| Outil en panne (toute autre exception) | s'arrête immédiatement |
+| `max_etapes` appels au modèle sans réponse (5 par défaut) | un dernier appel, sans outils, pour conclure, puis `EtapesEpuiseesError`, qui porte cette conclusion (`reponse`) |
+
+`EtapesEpuiseesError` hérite d'`AgentArreteError`.
 
 Pour l'essayer (Ollama, et la base `data/lego.duckdb` ingérée ; à lancer depuis la racine du dépôt) :
 
@@ -63,7 +75,8 @@ Pour l'essayer (Ollama, et la base `data/lego.duckdb` ingérée ; à lancer depu
 ```
 
 Pour chaque question, le script affiche une ligne par message (rôle, outil, contenu tronqué à 200 caractères),
-puis la réponse. Les points différés sont dans `docs/BACKLOG.md`.
+puis la réponse, ou la raison de l'arrêt et la réponse partielle s'il y en a une. `--modele` choisit un autre modèle.
+Les points différés sont dans `docs/BACKLOG.md`.
 
 ## Données et serveur MCP
 
@@ -136,11 +149,22 @@ sur 40 progressent, aucune ne recule. Le gain n'est pas prouvé ; le filtre est 
 retenue (vecteurs, recherche exacte) à une requête en anglais, et renvoie `part_num`, `nom` et `categorie`.
 Avec `dimensions="2x4"`, elle ne classe que les pièces dont le nom porte ces dimensions (dans les deux ordres, quelle
 que soit la hauteur si elle n'est pas demandée).
-`lego_engine.outils.OutilsCatalogue(encodeur, conn).rechercher_pieces(requete, dimensions)` en est la version
-pour l'agent : le modèle ne voit que ces deux paramètres, et doit écrire `requete` en anglais. La classe porte aussi
+`lego_engine.outils.OutilsCatalogue(encodeur, conn).rechercher_pieces(requete)` en est la version pour l'agent :
+le modèle ne voit que `requete`, qu'il doit écrire en anglais, et le code y lit les dimensions à filtrer. Le résultat
+est un texte, une pièce par ligne (`numéro | nom | catégorie`). La classe porte aussi
 `compter_pieces` (total d'une liste, erreur si une pièce n'existe pas) et `verifier_compatibilite` (même gamme ou non,
-sans dire si les pièces s'emboîtent). `scripts.tester_choix_outil` mesure si le modèle choisit le bon outil, sur
-8 demandes (Ollama seul, rien n'est exécuté).
+sans dire si les pièces s'emboîtent).
+
+Mesurer l'agent :
+
+```bash
+# Bon outil et bons arguments sur 8 demandes, temps et stabilité (Ollama seul, rien n'est exécuté)
+.venv/bin/python -m scripts.tester_choix_outil --passages 3
+.venv/bin/python -m scripts.tester_choix_outil --modele llama3.2:3b   # ou --reflexion, avec un modèle qui la permet
+
+# Agent complet sur 4 demandes à plusieurs étapes, avec et sans plan écrit d'avance (Postgres nécessaire)
+.venv/bin/python -m scripts.comparer_plan
+```
 
 La recherche et les outils lisent la table `catalogue`, à créer une fois :
 
