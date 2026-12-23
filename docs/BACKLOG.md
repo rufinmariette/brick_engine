@@ -16,6 +16,9 @@ Points différés, pas encore traités. Chacun dit ce qu'on a constaté et la pi
 
 ## Agent
 
+- **PRIORITAIRE : numéros de pièce inventés.** L'agent peut donner un numéro qu'aucun outil n'a renvoyé (« Duplo brick 2x2 : 4005 »,
+  sans recherche ; ce numéro n'est pas au catalogue). Piste : vérifier que chaque numéro de la réponse figure dans la question
+  ou dans un résultat d'outil.
 - **Embellissement des réponses après un appel d'outil.** Le modèle reformule ou enjolive le résultat de l'outil.
   Piste : consigne dans le prompt système pour s'en tenir aux données renvoyées.
 - **Appel d'outil inutile malgré la docstring.** Avec `llama3.2:3b`, une question générale (« Explique-moi ce
@@ -23,15 +26,20 @@ Points différés, pas encore traités. Chacun dit ce qu'on a constaté et la pi
   le texte avant `Args:` est transmis), ou consigne dans le prompt système.
 - **Choix d'outil avec `llama3.2:3b` : bon outil 5/8, bons arguments 3/5, bonne requête 2/3**
   (`scripts.tester_choix_outil`, un seul passage). Constats, à confirmer sur plus de demandes :
-  - `dimensions` n'est jamais rempli (0 sur 2) : le filtre reste inactif. Piste : l'outil lit les dimensions dans
-    `requete` avec `extraire_dimensions` quand le paramètre manque.
   - L'exemple de la docstring (« plate 2x4 ») semble fuiter : « brique 1 x 6 » devient « plate 1 x 6 », et « Merci » déclenche
     « plate 2x4 ». Piste : comparer avec et sans exemple.
   - Un outil est appelé sans nécessité 2 fois sur 2. Piste : consigne système, ou étape qui décide d'abord s'il faut un outil.
-  - Un appel mal formé (JSON sans ses accolades finales) arrive comme du texte : `run_agent` le prend pour la réponse
-    finale. Piste : détecter ce cas et redemander l'appel.
-- **Retirer le paramètre `dimensions` si le code l'extrait de la requête.** Il ferait doublon, et le modèle ne l'a jamais
-  rempli. Piste : ne garder que `requete` dans le schéma, comme pour `k`, puis relancer `scripts.tester_choix_outil`.
+- **`run_agent` ne renvoie que le dernier texte.** Avec `qwen3.5:4b`, une partie de la réponse peut accompagner un appel d'outil
+  (« Le stock de la pièce 3001 est de 817 exemplaires. Maintenant… »), et le texte final ne la répète pas : l'appelant la perd.
+  Piste : renvoyer tous les textes de l'assistant, ou demander une réponse finale complète.
+- **Pas de nouvel essai quand un outil est en panne.** L'agent s'arrête à la première erreur. Piste : un nouvel essai dans l'outil,
+  avec reconnexion à Postgres (réessayer sur une connexion coupée échouerait encore).
+- **Plan écrit d'avance : aucun gain visible** (`scripts.comparer_plan`, `qwen3.5:4b` sans réflexion, 4 demandes) : 2 réussies sur 4 dans
+  les deux cas, mais pas les mêmes, et un temps médian de 8,4 s contre 5,2 s. 4 demandes ne prouvent rien. Constats :
+  - Le plan ajoute des étapes non demandées (stock, prix, compatibilité), que l'agent exécute parfois.
+  - Une fois, l'agent a répondu par un nouveau plan sans appeler d'outil, et `run_agent` l'a accepté comme réponse finale.
+  - Décision : pas de planification pour l'instant ; à réévaluer sur le workflow complet, en mode projet.
+  - Piste : une consigne qui limite le plan aux étapes nécessaires, à mesurer sur d'autres demandes que ces 4.
 - **`ollama` appauvrit le schéma des outils.** La conversion d'une fonction ne garde que le type et la description de
   chaque paramètre : une valeur par défaut reste obligatoire, et la forme des éléments d'une liste (`items`) est perdue.
   Piste : fournir un schéma complet, écrit ou produit par Pydantic, au lieu de la fonction.
