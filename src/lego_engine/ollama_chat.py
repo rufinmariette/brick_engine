@@ -7,6 +7,8 @@ import ollama
 
 from lego_engine.llm import AppelOutil, Message, Reponse
 
+MODELE_PAR_DEFAUT = "qwen3.5:4b"
+
 
 def _vers_ollama(message: Message) -> dict[str, Any]:
     """Un message au format de l'application, traduit au format d'Ollama.
@@ -38,8 +40,20 @@ def _depuis_ollama(reponse: ollama.ChatResponse) -> Reponse:
 class OllamaChat:
     """Un modèle servi par Ollama, derrière l'interface ModeleChat."""
 
-    def __init__(self, modele: str) -> None:
+    def __init__(
+        self,
+        modele: str = MODELE_PAR_DEFAUT,
+        reflexion: bool | None = False,
+        num_ctx: int = 8192,
+    ) -> None:
+        """reflexion : le modèle écrit un brouillon avant de répondre. None garde le réglage d'Ollama pour ce modèle.
+
+        num_ctx : taille de la fenêtre en tokens, prompt et réponse compris. Au-delà, Ollama retire sans erreur
+        les premiers messages, donc la question.
+        """
         self.modele = modele
+        self.reflexion = reflexion
+        self.num_ctx = num_ctx
 
     def repondre(
         self,
@@ -53,7 +67,8 @@ class OllamaChat:
             self.modele,
             messages=[_vers_ollama(message) for message in messages],
             tools=outils,
+            think=self.reflexion,
             format=schema,
-            options={"temperature": temperature},
+            options={"temperature": temperature, "num_ctx": self.num_ctx},
         )
         return _depuis_ollama(reponse)

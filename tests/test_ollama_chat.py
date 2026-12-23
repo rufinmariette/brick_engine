@@ -98,7 +98,7 @@ def test_tool_calls_become_appels_in_order():
 
 
 def test_every_setting_reaches_ollama_under_its_own_name(monkeypatch):
-    """Modèle, messages, outils, schéma et température arrivent à ollama.chat, sous les noms de paramètres d'Ollama."""
+    """Chaque réglage, de la température à la fenêtre, arrive à ollama.chat sous le nom de paramètre d'Ollama."""
     # create_autospec garde la signature du vrai ollama.chat : un paramètre qui n'existe pas lève TypeError.
     chat = create_autospec(ollama.chat, return_value=reponse_ollama("ok"))
     monkeypatch.setattr(ollama, "chat", chat)
@@ -112,7 +112,7 @@ def test_every_setting_reaches_ollama_under_its_own_name(monkeypatch):
     ]
     outils = [len]
     schema = {"type": "object"}
-    reponse = OllamaChat("m").repondre(
+    reponse = OllamaChat("m", reflexion=True, num_ctx=1000).repondre(
         messages, temperature=0.3, outils=outils, schema=schema
     )
     assert reponse == Reponse("ok", [])
@@ -120,8 +120,9 @@ def test_every_setting_reaches_ollama_under_its_own_name(monkeypatch):
         "m",
         messages=[_vers_ollama(message) for message in messages],
         tools=outils,
+        think=True,
         format=schema,
-        options={"temperature": 0.3},
+        options={"temperature": 0.3, "num_ctx": 1000},
     )
 
 
