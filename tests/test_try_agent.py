@@ -99,7 +99,7 @@ def faux_agent(monkeypatch):
             {"question": question, "modele": modele, "outils": outils, **kwargs}
         )
         if question == "trop long":
-            raise EtapesEpuiseesError("5/5 etapes", [])
+            raise EtapesEpuiseesError("5 étapes sans réponse", [], "partiel")
         return f"réponse à {question}", [{"role": "user", "content": question}]
 
     monkeypatch.setattr(try_agent, "run_agent", run_agent)
@@ -130,6 +130,7 @@ def test_an_exhausted_agent_is_reported_and_the_next_question_still_runs(
     """Une question qui épuise les étapes est signalée sans arrêter les suivantes."""
     try_agent.main(["trop long", "Q2"])
     sortie = capsys.readouterr().out
-    assert "5/5 etapes" in sortie
+    assert "5 étapes sans réponse" in sortie
+    assert "partiel" in sortie
     assert [a["question"] for a in faux_agent] == ["trop long", "Q2"]
     assert "réponse à Q2" in sortie

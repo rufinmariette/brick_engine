@@ -4,7 +4,12 @@ from decimal import Decimal
 
 import pytest
 
-from lego_engine.agent import EtapesEpuiseesError, run_agent
+from lego_engine.agent import (
+    ALERTE_PLUS_D_ETAPES,
+    AgentArreteError,
+    EtapesEpuiseesError,
+    run_agent,
+)
 from lego_engine.llm import AppelOutil, Reponse
 from tests.fakes import FauxModele
 
@@ -97,8 +102,8 @@ def test_unknown_tool_sends_a_textual_error_to_the_model(outils):
     assert message["content"].startswith("Outil inconnu")
 
 
-def test_tool_that_raises_is_handled_like_an_unknown_tool(outils):
-    """Un outil qui lève une exception ne plante pas : le modèle reçoit le texte de l'erreur."""
+def test_tool_that_refuses_its_arguments_is_handled_like_an_unknown_tool(outils):
+    """Un outil qui refuse ses arguments (ValueError) n'arrête pas l'agent : le modèle reçoit le texte de l'erreur."""
     modele = FauxModele(appel_outil("casse"), Reponse("L'outil a échoué."))
     r, _ = run_agent(QUESTION, modele, outils)
     assert r == "L'outil a échoué."
@@ -107,21 +112,25 @@ def test_tool_that_raises_is_handled_like_an_unknown_tool(outils):
     assert "boum" in message["content"]
 
 
-def test_too_many_steps_raises_after_exactly_max_etapes_calls(outils):
-    """Un modèle qui redemande un outil sans jamais répondre : exactement max_etapes appels, puis l'exception."""
-    modele = FauxModele(*[appel_outil("addition", a=1, b=1) for _ in range(5)])
-    with pytest.raises(EtapesEpuiseesError):
+def test_too_many_steps_ends_with_a_conclusion_without_tools(outils, journal):
+    """max_etapes étapes sans réponse : un dernier appel, sans outils et prévenu, puis l'exception avec sa conclusion."""
+    modele = FauxModele(
+        *[appel_outil("addition", a=i, b=1) for i in range(3)], Reponse("Partiel.")
+    )
+    with pytest.raises(EtapesEpuiseesError) as erreur:
         run_agent(QUESTION, modele, outils, max_etapes=3)
-    assert len(modele.appels) == 3
+    assert erreur.value.reponse == "Partiel."
+    assert len(modele.appels) == 4
+    assert len(journal) == 3
+    assert not modele.arguments[-1]["outils"]
+    assert "plus d'étapes" in modele.appels[-1][-1]["content"]
 
 
 def test_the_exception_carries_the_whole_conversation(outils):
-    """Un agent qui boucle est le cas où il faut lire la trace : l'exception la porte, dernière demande comprise."""
-    modele = FauxModele(
-        appel_outil("addition", a=1, b=1), appel_outil("addition", a=2, b=2)
-    )
+    """Un agent qui boucle est le cas où il faut lire la trace : l'exception la porte, conclusion comprise."""
+    modele = FauxModele(appel_outil("addition", a=1, b=1), Reponse("Partiel."))
     with pytest.raises(EtapesEpuiseesError) as erreur:
-        run_agent(QUESTION, modele, outils, max_etapes=2)
+        run_agent(QUESTION, modele, outils, max_etapes=1)
     assert erreur.value.messages == [
         {"role": "user", "content": QUESTION},
         {
@@ -130,11 +139,8 @@ def test_the_exception_carries_the_whole_conversation(outils):
             "appels": [AppelOutil("addition", {"a": 1, "b": 1})],
         },
         {"role": "tool", "tool_name": "addition", "content": "2"},
-        {
-            "role": "assistant",
-            "content": "",
-            "appels": [AppelOutil("addition", {"a": 2, "b": 2})],
-        },
+        {"role": "user", "content": ALERTE_PLUS_D_ETAPES},
+        {"role": "assistant", "content": "Partiel."},
     ]
 
 
@@ -150,13 +156,55 @@ def test_answer_on_the_last_allowed_step_is_returned(outils):
     assert len(modele.appels) == 3
 
 
-def test_tool_that_raises_key_error_is_an_error_not_an_unknown_tool(outils):
-    """Un KeyError levé par le code de l'outil est une erreur d'exécution : l'outil existe, il ne doit pas être dit inconnu."""
-    modele = FauxModele(appel_outil("cle_manquante"), Reponse("Échec."))
-    run_agent(QUESTION, modele, outils)
-    (message,) = messages_outil(modele.appels[1])
-    assert message["content"].startswith("Erreur rencontrée")
-    assert "Outil inconnu" not in message["content"]
+def test_a_broken_tool_stops_the_agent(outils):
+    """Une exception qui n'accuse pas les arguments est une panne : arrêt immédiat, sans rappeler le modèle."""
+    modele = FauxModele(appel_outil("cle_manquante"), Reponse("inventé"))
+    with pytest.raises(AgentArreteError, match="cle_manquante en panne"):
+        run_agent(QUESTION, modele, outils)
+    assert len(modele.appels) == 1
+
+
+def test_the_second_identical_call_is_not_run_and_the_third_stops(outils, journal):
+    """Même appel, même entrecoupé d'un autre : exécuté une fois, puis une alerte, puis l'arrêt."""
+    repete = appel_outil("addition", a=1, b=1)
+    modele = FauxModele(repete, appel_outil("addition", a=2, b=2), repete, repete)
+    with pytest.raises(AgentArreteError) as erreur:
+        run_agent(QUESTION, modele, outils)
+    assert not isinstance(erreur.value, EtapesEpuiseesError)
+    assert len(modele.appels) == 4
+    assert journal == [{"a": 1, "b": 1}, {"a": 2, "b": 2}]
+    # L'alerte remplace le résultat : le modèle ne relit pas « 2 ».
+    assert messages_outil(modele.appels[3])[-1]["content"] != "2"
+
+
+def test_two_wrong_calls_in_a_row_stop_the_agent(outils):
+    """Des arguments invalides sont signalés au modèle ; une deuxième erreur à l'étape suivante arrête l'agent."""
+    modele = FauxModele(appel_outil("addition", x=1), appel_outil("addition", y=1))
+    with pytest.raises(AgentArreteError, match="deux erreurs de suite"):
+        run_agent(QUESTION, modele, outils)
+    assert "unexpected keyword" in messages_outil(modele.appels[1])[0]["content"]
+
+
+def test_a_corrected_error_does_not_count_later(outils):
+    """Une étape réussie entre deux erreurs remet le compteur à zéro."""
+    modele = FauxModele(
+        appel_outil("addition", x=1),
+        appel_outil("addition", a=1, b=1),
+        appel_outil("addition", y=1),
+        Reponse("2"),
+    )
+    assert run_agent(QUESTION, modele, outils)[0] == "2"
+
+
+@pytest.mark.parametrize("texte", ["", "  ", '{"name":"addition","parameters":{"a":1'])
+def test_an_empty_or_malformed_reply_is_not_the_final_answer(outils, texte):
+    """Une réponse vide ou un appel écrit en texte : le modèle est prévenu une fois, puis l'agent s'arrête."""
+    modele = FauxModele(Reponse(texte), Reponse("5"))
+    assert run_agent(QUESTION, modele, outils)[0] == "5"
+    assert modele.appels[1][-1]["role"] == "user"
+
+    with pytest.raises(AgentArreteError, match="deux erreurs de suite"):
+        run_agent(QUESTION, FauxModele(Reponse(texte), Reponse(texte)), outils)
 
 
 def test_assistant_messages_keep_their_tool_calls_at_every_round(outils):
@@ -229,13 +277,13 @@ def test_max_etapes_one_allows_a_direct_answer(outils):
     assert len(modele.appels) == 1
 
 
-def test_max_etapes_one_raises_when_a_tool_is_requested(outils, journal):
-    """Avec une seule étape, une demande d'outil lève l'exception après un seul appel, sans exécuter l'outil."""
-    modele = FauxModele(appel_outil("addition", a=1, b=1), Reponse("jamais atteint"))
+def test_max_etapes_one_runs_the_tool_then_concludes(outils, journal):
+    """Avec une seule étape, l'outil demandé est exécuté : son résultat sert à la conclusion."""
+    modele = FauxModele(appel_outil("addition", a=1, b=1), Reponse("2"))
     with pytest.raises(EtapesEpuiseesError):
         run_agent(QUESTION, modele, outils, max_etapes=1)
-    assert len(modele.appels) == 1
-    assert journal == []
+    assert len(modele.appels) == 2
+    assert journal == [{"a": 1, "b": 1}]
 
 
 @pytest.mark.parametrize(

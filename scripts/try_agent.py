@@ -8,9 +8,9 @@ import json
 from collections.abc import Callable, Sequence
 from typing import Any
 
-from lego_engine.agent import EtapesEpuiseesError, run_agent
+from lego_engine.agent import AgentArreteError, EtapesEpuiseesError, run_agent
 from lego_engine.llm import Message
-from lego_engine.ollama_chat import OllamaChat
+from lego_engine.ollama_chat import MODELE_PAR_DEFAUT, OllamaChat
 from lego_engine.server import get_part, search_parts
 
 LARGEUR_MAX = 200
@@ -42,7 +42,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         description="Pose des questions à l'agent et affiche la conversation."
     )
     parser.add_argument("questions", nargs="+", help="une ou plusieurs questions")
-    parser.add_argument("--modele", default="llama3.2:3b")
+    parser.add_argument("--modele", default=MODELE_PAR_DEFAUT)
     parser.add_argument(
         "--max-etapes",
         type=int,
@@ -60,8 +60,12 @@ def main(argv: Sequence[str] | None = None) -> None:
             reponse, messages = run_agent(
                 question, OllamaChat(args.modele), outils, max_etapes=args.max_etapes
             )
-        except EtapesEpuiseesError as erreur:
-            print(f"Échec : le modèle réclame encore un outil ({erreur})")
+        except AgentArreteError as erreur:
+            for message in erreur.messages:
+                print(formater_message(message))
+            print(f"\nÉchec : {erreur}")
+            if isinstance(erreur, EtapesEpuiseesError):
+                print(f"Réponse partielle : {erreur.reponse}")
             continue
         for message in messages:
             print(formater_message(message))
