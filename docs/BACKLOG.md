@@ -19,10 +19,14 @@ Points différés, pas encore traités. Chacun dit ce qu'on a constaté et la pi
 - **PRIORITAIRE : numéros de pièce inventés.** L'agent peut donner un numéro qu'aucun outil n'a renvoyé (« Duplo brick 2x2 : 4005 »,
   sans recherche ; ce numéro n'est pas au catalogue). Piste : vérifier que chaque numéro de la réponse figure dans la question
   ou dans un résultat d'outil.
+  Autre cas (`scripts.try_agent`, « Une brique Duplo 2x2 est-elle compatible avec une brique 2x4 ? ») : l'agent passe à
+  `verifier_compatibilite` le numéro `3005` pour la brique 2x4, sans l'avoir cherché. C'est une brique 1x1, et ce numéro est l'exemple donné
+  dans la docstring de l'outil. Contrôler la réponse finale ne suffirait pas : l'outil recopie le numéro dans son résultat.
+  Piste : contrôler aussi les arguments, avant d'exécuter l'outil, et remplacer les exemples de la docstring par des numéros inexistants.
 - **Embellissement des réponses après un appel d'outil.** Le modèle reformule ou enjolive le résultat de l'outil.
   Piste : consigne dans le prompt système pour s'en tenir aux données renvoyées.
 - **Appel d'outil inutile malgré la docstring.** Avec `llama3.2:3b`, une question générale (« Explique-moi ce
-  qu'est LEGO ») peut encore déclencher `search_parts`. Piste : précisions dans la description de l'outil (seul
+  qu'est LEGO ») peut encore déclencher la recherche de pièces. Piste : précisions dans la description de l'outil (seul
   le texte avant `Args:` est transmis), ou consigne dans le prompt système.
 - **Choix d'outil avec `llama3.2:3b` : bon outil 5/8, bons arguments 3/5, bonne requête 2/3**
   (`scripts.tester_choix_outil`, un seul passage). Constats, à confirmer sur plus de demandes :
@@ -34,6 +38,11 @@ Points différés, pas encore traités. Chacun dit ce qu'on a constaté et la pi
   Piste : renvoyer tous les textes de l'assistant, ou demander une réponse finale complète.
 - **Pas de nouvel essai quand un outil est en panne.** L'agent s'arrête à la première erreur. Piste : un nouvel essai dans l'outil,
   avec reconnexion à Postgres (réessayer sur une connexion coupée échouerait encore).
+- **Par MCP, une panne ressemble à un argument refusé.** Les deux arrivent avec `isError`, et `client_mcp` en fait une `ValueError` : en cas
+  de panne, le modèle réessaie pour rien, puis `run_agent` s'arrête à la deuxième erreur de suite. Piste : lever `MCPError` dans
+  `server.py` quand Postgres ou Ollama est en panne. Elle arrive au client comme une exception, que `run_agent` traite déjà en panne.
+- **Le verrou sur la connexion Postgres du serveur n'a pas de test.** `server.py` n'exécute qu'un appel à la fois sur la connexion partagée ;
+  rien ne le vérifie. Piste : deux appels simultanés avec un client en mémoire, et une fausse connexion qui note s'ils se chevauchent.
 - **Plan écrit d'avance : aucun gain visible** (`scripts.comparer_plan`, `qwen3.5:4b` sans réflexion, 4 demandes) : 2 réussies sur 4 dans
   les deux cas, mais pas les mêmes, et un temps médian de 8,4 s contre 5,2 s. 4 demandes ne prouvent rien. Constats :
   - Le plan ajoute des étapes non demandées (stock, prix, compatibilité), que l'agent exécute parfois.
@@ -75,7 +84,9 @@ Points différés, pas encore traités. Chacun dit ce qu'on a constaté et la pi
 
 - **Catalogue présent dans DuckDB et dans la table Postgres `catalogue` : décider si DuckDB reste nécessaire.** Les noms
   et les catégories sont dans les deux bases, et rien ne les resynchronise après une nouvelle ingestion
-  (`charger_catalogue` échoue si la table existe).
+  (`charger_catalogue` échoue si la table existe). Le serveur MCP lit les deux : `get_part`, `list_colors` et `find_color` dans
+  DuckDB, les autres outils dans Postgres. Piste retenue : une seule base, Postgres. Il faut y charger `colors`, réécrire ces
+  trois outils, et faire lire les CSV par `indexer` et `charger_catalogue`, qui partent aujourd'hui de DuckDB.
 - **Reprise de l'indexation sans réencoder.** `indexer` encode chaque lot avant que `ON CONFLICT DO NOTHING` ignore
   les pièces déjà présentes : relancer le script réencode tout pour rien.
   Piste : lire les `part_num` déjà en base et ne passer à l'encodeur que les pièces absentes.
