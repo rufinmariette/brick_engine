@@ -26,6 +26,11 @@ def _vers_ollama(message: Message) -> dict[str, Any]:
     return traduit
 
 
+def traduire_outils(outils: Sequence[Callable[..., Any]]) -> list[Any]:
+    """Un outil qui porte déjà son schéma (MCP) l'envoie tel quel ; pour une fonction, ollama le déduit de sa docstring."""
+    return [getattr(outil, "schema", outil) for outil in outils]
+
+
 def _depuis_ollama(reponse: ollama.ChatResponse) -> Reponse:
     """La réponse d'Ollama, traduite au format de l'application."""
     return Reponse(
@@ -66,7 +71,7 @@ class OllamaChat:
         reponse = ollama.chat(
             self.modele,
             messages=[_vers_ollama(message) for message in messages],
-            tools=outils,
+            tools=traduire_outils(outils),
             think=self.reflexion,
             format=schema,
             options={"temperature": temperature, "num_ctx": self.num_ctx},
