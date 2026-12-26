@@ -50,9 +50,12 @@ du catalogue, jusqu'à une réponse sans demande d'outil. Il renvoie le couple `
 - `modele` est un `ModeleChat` (`lego_engine.llm`), par exemple `OllamaChat()` (`lego_engine.ollama_chat`), dont les valeurs par
   défaut sont `qwen3.5:4b`, sans réflexion, avec une fenêtre de 8192 tokens (`num_ctx`). Au-delà de la fenêtre, Ollama
   retire sans erreur le début de la conversation, donc la question.
-- `outils` est un dictionnaire `nom -> fonction`. Les fonctions de `lego_engine.server` (`search_parts`, `get_part`)
+- `outils` est un dictionnaire `nom -> fonction`. Les méthodes de `lego_engine.outils.OutilsCatalogue`
   conviennent : `ollama` en tire le schéma de l'outil, avec la description (le texte avant `Args:`) et les arguments
   (la section `Args:`). La section `Returns:` n'est pas transmise au modèle.
+- Pour prendre les outils d'un serveur MCP : `with outils_mcp(serveur, noms) as outils` (`lego_engine.client_mcp`), où `serveur` est
+  une commande à lancer (`StdioServerParameters`) ou un serveur en mémoire. Toute erreur signalée par le serveur devient une
+  `ValueError` : le client ne sait pas distinguer un argument refusé d'une panne.
 - Un résultat de type dict ou liste est envoyé en JSON, les autres avec `str()`.
 
 Quand l'agent ne peut pas répondre, il lève `AgentArreteError`, qui porte la conversation (`messages`) :
@@ -67,7 +70,7 @@ Quand l'agent ne peut pas répondre, il lève `AgentArreteError`, qui porte la c
 
 `EtapesEpuiseesError` hérite d'`AgentArreteError`.
 
-Pour l'essayer (Ollama, et la base `data/lego.duckdb` ingérée ; à lancer depuis la racine du dépôt) :
+Pour l'essayer (mêmes prérequis que la recherche de pièces, plus bas ; à lancer depuis la racine du dépôt) :
 
 ```bash
 .venv/bin/python -m scripts.try_agent "Donne-moi l'id d'une pièce carrée" "Explique-moi ce qu'est LEGO"
@@ -81,7 +84,11 @@ Les points différés sont dans `docs/BACKLOG.md`.
 ## Données et serveur MCP
 
 Ingestion du catalogue Rebrickable dans `data/lego.duckdb` : `.venv/bin/python -m lego_engine.ingest`.
-Serveur MCP en lecture seule sur ce catalogue : voir `CLAUDE.md`.
+
+Serveur MCP (`lego_engine.server`, stdio) : il expose les trois outils d'`OutilsCatalogue`, lus dans Postgres, ainsi que `get_part`,
+`list_colors` et `find_color`, lus dans `data/lego.duckdb`. Il ouvre la connexion Postgres à son démarrage, et ne démarre donc
+pas sans elle. Une `ValueError` d'un outil arrive au client avec son texte ; toute autre exception, sans son texte, qui reste dans
+les logs du serveur (stderr). Lancement et déclaration dans Claude Code : voir `CLAUDE.md`.
 
 ## Recherche de pièces
 
@@ -161,6 +168,7 @@ Mesurer l'agent :
 # Bon outil et bons arguments sur 8 demandes, temps et stabilité (Ollama seul, rien n'est exécuté)
 .venv/bin/python -m scripts.tester_choix_outil --passages 3
 .venv/bin/python -m scripts.tester_choix_outil --modele llama3.2:3b   # ou --reflexion, avec un modèle qui la permet
+.venv/bin/python -m scripts.tester_choix_outil --passages 3 --mcp     # les mêmes outils, pris sur le serveur MCP en mémoire
 
 # Agent complet sur 4 demandes à plusieurs étapes, avec et sans plan écrit d'avance (Postgres nécessaire)
 .venv/bin/python -m scripts.comparer_plan
@@ -183,8 +191,7 @@ docker build -t lego-engine:dev .
 docker run --rm -v "$PWD/data:/app/data:ro" lego-engine:dev \
   python -c "from lego_engine.server import get_part; print(get_part('3001'))"
 
-# Serveur MCP en stdio : -i garde l'entrée standard ouverte
-docker run --rm -i -v "$PWD/data:/app/data:ro" lego-engine:dev python -m lego_engine.server
+# Le serveur MCP a aussi besoin de Postgres et d'Ollama : le lancer sur l'hôte (voir CLAUDE.md)
 ```
 
 Compose lance `db` (Postgres + pgvector) et `app`. Le mot de passe de la base est lu dans `.env` :
