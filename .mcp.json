@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "lego-catalogue": {
+      "type": "stdio",
+      "command": ".venv/bin/python",
+      "args": ["-m", "lego_engine.server"],
+      "env": {
+        "POSTGRES_PASSWORD": "${POSTGRES_PASSWORD}"
+      }
+    }
+  }
+}

@@ -18,9 +18,10 @@ Nettoyage de fin de cours : commits libres (petits, sans mention d'IA), et aucun
   - `--no-download` réutilise les CSV déjà présents dans `data/raw/`
 - Tests (hors-ligne) : `.venv/bin/pytest -q`
 - Un seul test : `.venv/bin/pytest tests/test_ingest.py::test_nom_du_test`
-- Serveur MCP (stdio, base en lecture seule) : `.venv/bin/python -m lego_engine.server`
-  - la base lue est `LEGO_DB` (défaut `data/lego.duckdb`, relatif au dossier de lancement : toujours un chemin absolu côté client)
-  - déclarer dans Claude Code : `claude mcp add --transport stdio lego-catalogue -e LEGO_DB="~/perso/training_ai/lego-engine/data/lego.duckdb" -- "$PWD/.venv/bin/python" -m lego_engine.server`
-  - le nom du serveur doit précéder `-e` (option variadique, sinon « Invalid environment variable format »)
+- Serveur MCP (stdio) : `.venv/bin/python -m lego_engine.server`
+  - prérequis : `docker compose up -d db`, Ollama avec `nomic-embed-text`, `POSTGRES_PASSWORD` dans l'environnement ; sans eux il ne démarre pas (Postgres) ou ses recherches échouent (Ollama)
+  - la base DuckDB lue est `LEGO_DB` (défaut `data/lego.duckdb`, relatif au dossier de lancement)
+  - déclaré pour Claude Code dans `.mcp.json`, où `${POSTGRES_PASSWORD}` est remplacé par la variable du shell qui lance `claude` (`.env` n'est pas lu) : `set -a; source .env; set +a; claude`, depuis la racine du dépôt
+  - un serveur du même nom déclaré en portée `local` passe avant celui de `.mcp.json`
   - jamais de `print` dans le serveur : stdout sert au protocole, les logs vont sur stderr
   - Claude Code ne charge un serveur MCP qu'au démarrage de la session
