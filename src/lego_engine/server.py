@@ -1,15 +1,29 @@
-"""Serveur MCP (stdio) pour interroger le catalogue de briques Rebrickable."""
+"""Serveur MCP (stdio) : les outils d'OutilsCatalogue (Postgres), plus la fiche d'une pièce et les couleurs (DuckDB)."""
 
+import functools
 import logging
 import os
 import sys
+import threading
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from typing import Any
 
 import duckdb
+import psycopg
 from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
+from pgvector.psycopg import register_vector
 
 from lego_engine import catalogue
-
-server = MCPServer("lego-catalogue")
+from lego_engine.ollama_encodeur import OllamaEncodeur
+from lego_engine.outils import OutilsCatalogue
+from lego_engine.recherche import (
+    DIMENSION,
+    MODELE,
+    PREFIXE_DOCUMENT,
+    PREFIXE_REQUETE,
+)
 
 
 def _connect():
@@ -26,35 +40,13 @@ def _query(fn, *args, **kwargs):
         con.close()
 
 
-@server.tool()
-def search_parts(keyword: str, limit: int = 10) -> dict[str, list]:
-    """Utilise cet outil quand tu cherches une pièce LEGO à partir de son nom ou d'un mot qui la décrit
-    ("brick", "plate 1 x 2") et que tu n'as pas encore son numéro.
-
-    Les noms du catalogue Rebrickable sont en anglais : cherche avec des mots anglais. La recherche
-    ignore la casse et porte sur un fragment du nom.
-
-    Args:
-        keyword: mot ou fragment à chercher dans le nom de la pièce.
-        limit: nombre maximal de résultats retournés.
-
-    Returns:
-        {"columns": ["part_num", "name"], "rows": [[...], ...]} : columns donne une seule fois les noms
-        des champs et chaque ligne de rows contient les valeurs dans cet ordre, la pièce au nom le plus
-        court d'abord. rows est vide si rien ne correspond. Pour connaître la catégorie d'une pièce,
-        appelle ensuite get_part avec son part_num.
-    """
-    return _query(catalogue.search_parts, keyword, limit)
-
-
-@server.tool()
 def get_part(part_num: str) -> dict | None:
     """Utilise cet outil quand tu connais le numéro exact d'une pièce LEGO (par exemple obtenu avec
-    search_parts) et que tu veux sa fiche : nom et catégorie.
+    rechercher_pieces) et que tu veux sa fiche : nom et catégorie.
 
     Le numéro est du texte et peut commencer par des zéros ("003381") ou finir par une lettre ("3001a") :
     passe-le tel quel. Retourne null si le numéro n'existe pas. Pour chercher une pièce par son nom,
-    utilise search_parts, pas cet outil.
+    utilise rechercher_pieces, pas cet outil.
 
     Args:
         part_num: numéro de pièce Rebrickable exact, par exemple "3001".
@@ -62,7 +54,6 @@ def get_part(part_num: str) -> dict | None:
     return _query(catalogue.get_part, part_num)
 
 
-@server.tool()
 def list_colors(transparent: bool | None = None) -> dict[str, list]:
     """Utilise cet outil pour parcourir toutes les couleurs LEGO du catalogue (plusieurs centaines).
     Si tu connais déjà le nom de la couleur, même approximatif, utilise plutôt find_color.
@@ -79,7 +70,6 @@ def list_colors(transparent: bool | None = None) -> dict[str, list]:
     return _query(catalogue.list_colors, transparent)
 
 
-@server.tool()
 def find_color(name: str, limit: int = 5) -> dict[str, list]:
     """Utilise cet outil quand tu cherches une couleur LEGO à partir de son nom ("blue", "dark red",
     "trans") et que tu veux son id et son code RGB. Préfère-le à list_colors, qui renvoie des centaines
@@ -102,10 +92,60 @@ def find_color(name: str, limit: int = 5) -> dict[str, list]:
     return _query(catalogue.find_color, name, limit)
 
 
-def main():
-    # Sur un serveur stdio, stdout sert au protocole : un print() casserait la connexion. Logs sur stderr.
+@contextmanager
+def ouvrir_outils() -> Iterator[OutilsCatalogue]:
+    """Les outils branchés sur Postgres et Ollama. La connexion est fermée à la sortie du bloc with."""
+    encodeur = OllamaEncodeur(MODELE, PREFIXE_DOCUMENT, PREFIXE_REQUETE, DIMENSION)
+    with psycopg.connect(
+        host=os.environ.get("POSTGRES_HOST", "localhost"),
+        user="postgres",
+        password=os.environ["POSTGRES_PASSWORD"],
+        dbname="postgres",
+        # La connexion dure autant que le serveur : sans autocommit, une seule erreur SQL bloquerait tous les appels suivants.
+        autocommit=True,
+    ) as conn:
+        register_vector(conn)
+        yield OutilsCatalogue(encodeur, conn)
+
+
+def _adapter(outil: Callable[..., Any], verrou: threading.Lock) -> Callable[..., Any]:
+    """L'outil tel que le serveur l'expose : un seul appel à la fois, et des erreurs lisibles par le client.
+
+    functools.wraps garde le nom, la signature et la docstring, dont MCP tire le schéma.
+    """
+
+    @functools.wraps(outil)
+    def adapte(*args: Any, **kwargs: Any) -> Any:
+        with verrou:
+            try:
+                return outil(*args, **kwargs)
+            except ValueError as e:
+                raise ToolError(e) from e
+
+    return adapte
+
+
+def creer_serveur(outils: OutilsCatalogue) -> MCPServer:
+    """Le serveur et ses outils, sans le lancer : un test peut lui donner des outils branchés sur des faux."""
+    serveur = MCPServer("lego-catalogue")
+    # MCP exécute les appels simultanés dans des threads différents, qui partageraient la même connexion Postgres.
+    verrou = threading.Lock()
+    for outil in (
+        outils.rechercher_pieces,
+        outils.compter_pieces,
+        outils.verifier_compatibilite,
+    ):
+        serveur.add_tool(_adapter(outil, verrou))
+    for fonction in (get_part, list_colors, find_color):
+        serveur.add_tool(fonction)
+    return serveur
+
+
+def main() -> None:
+    # Sur un serveur stdio, stdout est réservé au protocole : pas de print(), les logs vont sur stderr.
     logging.basicConfig(stream=sys.stderr, level=logging.INFO)
-    server.run()
+    with ouvrir_outils() as outils:
+        creer_serveur(outils).run()
 
 
 if __name__ == "__main__":

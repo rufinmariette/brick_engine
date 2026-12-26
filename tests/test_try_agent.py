@@ -1,11 +1,15 @@
 """Tests de scripts.try_agent : la trace lisible de la conversation d'un agent."""
 
+from contextlib import nullcontext
+
 import pytest
 
 from lego_engine.agent import EtapesEpuiseesError
 from lego_engine.llm import AppelOutil
+from lego_engine.outils import OutilsCatalogue
 from scripts import try_agent
 from scripts.try_agent import LARGEUR_MAX, formater_message, tronquer
+from tests.fakes import FausseConnexion, FauxEncodeur
 
 
 def assistant_avec_appel(nom, **arguments):
@@ -45,18 +49,20 @@ def test_user_message_line_shows_role_and_content():
 def test_tool_message_line_shows_the_tool_name():
     """La ligne d'un résultat d'outil donne le nom de l'outil en plus du rôle et du contenu."""
     ligne = formater_message(
-        {"role": "tool", "tool_name": "search_parts", "content": '{"rows": []}'}
+        {"role": "tool", "tool_name": "rechercher_pieces", "content": '{"rows": []}'}
     )
     assert "tool" in ligne
-    assert "search_parts" in ligne
+    assert "rechercher_pieces" in ligne
     assert '{"rows": []}' in ligne
 
 
 def test_assistant_message_shows_the_requested_tool_and_its_arguments():
     """La ligne d'un message d'assistant montre l'outil demandé et ses arguments."""
-    ligne = formater_message(assistant_avec_appel("search_parts", keyword="square"))
+    ligne = formater_message(
+        assistant_avec_appel("rechercher_pieces", requete="square")
+    )
     assert "assistant" in ligne
-    assert "search_parts" in ligne
+    assert "rechercher_pieces" in ligne
     assert "square" in ligne
 
 
@@ -103,16 +109,23 @@ def faux_agent(monkeypatch):
         return f"réponse à {question}", [{"role": "user", "content": question}]
 
     monkeypatch.setattr(try_agent, "run_agent", run_agent)
+    # Sans Postgres : run_agent est remplacé, les outils ne sont donc jamais appelés.
+    outils = OutilsCatalogue(FauxEncodeur(), FausseConnexion([]))
+    monkeypatch.setattr(try_agent, "ouvrir_outils", lambda: nullcontext(outils))
     return appels
 
 
-def test_each_question_is_asked_with_the_server_tools(faux_agent):
-    """Chaque question en argument est posée à l'agent, avec search_parts et get_part, le modèle et la limite choisis."""
+def test_each_question_is_asked_with_the_catalogue_tools(faux_agent):
+    """Chaque question en argument est posée à l'agent, avec les outils du catalogue, le modèle et la limite choisis."""
     try_agent.main(["--modele", "autre", "--max-etapes", "2", "Q1", "Q2"])
     assert [a["question"] for a in faux_agent] == ["Q1", "Q2"]
     assert faux_agent[0]["modele"].modele == "autre"
     assert faux_agent[0]["max_etapes"] == 2
-    assert set(faux_agent[0]["outils"]) == {"search_parts", "get_part"}
+    assert set(faux_agent[0]["outils"]) == {
+        "rechercher_pieces",
+        "compter_pieces",
+        "verifier_compatibilite",
+    }
 
 
 def test_the_trace_and_the_answer_are_printed(faux_agent, capsys):

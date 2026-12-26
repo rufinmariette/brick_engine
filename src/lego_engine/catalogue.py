@@ -1,14 +1,3 @@
-def search_parts(con, keyword, limit):
-    cursor = con.execute(
-        "SELECT part_num, name FROM parts WHERE UPPER(name) LIKE ? ORDER BY length(name), part_num LIMIT ?",
-        [f"%{keyword.upper()}%", limit],
-    )
-    return {
-        "columns": [col[0] for col in cursor.description],
-        "rows": cursor.fetchall(),
-    }
-
-
 def get_part(con, part_num):
     row = con.execute(
         "SELECT p.part_num, p.name, c.name FROM parts p "

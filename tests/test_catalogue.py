@@ -5,7 +5,7 @@ from pathlib import Path
 import duckdb
 import pytest
 
-from lego_engine.catalogue import find_color, get_part, list_colors, search_parts
+from lego_engine.catalogue import find_color, get_part, list_colors
 from lego_engine.ingest import load_csv
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -16,29 +16,6 @@ def con():
     connection = duckdb.connect(":memory:")
     yield connection
     connection.close()
-
-
-@pytest.mark.parametrize("limit", [1, 2])
-def test_mcp_returns_right_length(con, limit):
-    """Le retour d'un appel MCP a la bonne longueur."""
-    load_csv(con, "parts", FIXTURES / "parts.csv")
-    results = search_parts(con, "brick", limit)
-    assert len(results["rows"]) == limit
-
-
-def test_search_parts_ranks_shorter_names_first(con, tmp_path):
-    """À mot-clé égal, la pièce de base (nom le plus court) passe avant ses variantes imprimées."""
-    csv_path = tmp_path / "parts.csv"
-    csv_path.write_text(
-        "part_num,name,part_cat_id,part_material\n"
-        "1000,Brick 2 x 2 with Print on Top,3,Plastic\n"
-        "2000,Brick 2 x 2,3,Plastic\n"
-    )
-    load_csv(con, "parts", csv_path)
-    assert search_parts(con, "brick 2 x 2", 1) == {
-        "columns": ["part_num", "name"],
-        "rows": [("2000", "Brick 2 x 2")],
-    }
 
 
 def test_get_part_returns_part_with_category(con):
