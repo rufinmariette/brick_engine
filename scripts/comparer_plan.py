@@ -21,7 +21,7 @@ from lego_engine.llm import Message, ModeleChat
 from lego_engine.ollama_chat import OllamaChat
 from lego_engine.ollama_encodeur import OllamaEncodeur
 from lego_engine.outils import OutilsCatalogue
-from scripts.indexer import DIMENSION, MODELE, PREFIXE_DOCUMENT, PREFIXE_REQUETE
+from lego_engine.recherche import DIMENSION, MODELE, PREFIXE_DOCUMENT, PREFIXE_REQUETE
 from scripts.try_agent import formater_message
 
 DEMANDES = Path("tests/fixtures/demandes_plan.jsonl")

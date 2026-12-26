@@ -19,15 +19,16 @@ from psycopg import sql
 
 from lego_engine.encodeur import Encodeur
 from lego_engine.ollama_encodeur import OllamaEncodeur
+from lego_engine.recherche import (
+    DIMENSION,
+    MODELE,
+    PREFIXE_DOCUMENT,
+    PREFIXE_REQUETE,
+)
 
 NB_PIECES = 500000
 TAILLE_LOT = 50
 DB_DUCKDB = Path("data/lego.duckdb")
-MODELE = "nomic-embed-text"
-PREFIXE_DOCUMENT = "search_document: "
-PREFIXE_REQUETE = "search_query: "
-DIMENSION = 768
-
 
 # Variante imprimée ou à motif : suffixe pr/pat, et la pièce de base (suffixe coupé) existe au catalogue.
 # Les pièces qui n'existent qu'imprimées n'ont pas de base : elles restent dans le corpus.

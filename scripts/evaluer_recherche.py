@@ -22,9 +22,15 @@ from lego_engine.llm import ModeleChat
 from lego_engine.metriques import rang_reciproque, rappel_a_k
 from lego_engine.ollama_chat import OllamaChat
 from lego_engine.ollama_encodeur import OllamaEncodeur
-from lego_engine.recherche import TABLE, rechercher_pieces
+from lego_engine.recherche import (
+    DIMENSION,
+    MODELE,
+    PREFIXE_DOCUMENT,
+    PREFIXE_REQUETE,
+    TABLE,
+    rechercher_pieces,
+)
 from lego_engine.traduction import PROMPT, traduire_requete
-from scripts.indexer import DIMENSION, MODELE, PREFIXE_DOCUMENT, PREFIXE_REQUETE
 from scripts.rechercher import rechercher
 
 REQUETES = Path("tests/fixtures/requetes_recherche.jsonl")

@@ -12,7 +12,7 @@ from psycopg import sql
 
 from lego_engine.encodeur import Encodeur
 from lego_engine.ollama_encodeur import OllamaEncodeur
-from scripts.indexer import DIMENSION, MODELE, PREFIXE_DOCUMENT, PREFIXE_REQUETE
+from lego_engine.recherche import DIMENSION, MODELE, PREFIXE_DOCUMENT, PREFIXE_REQUETE
 
 
 def rechercher(

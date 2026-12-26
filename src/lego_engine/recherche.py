@@ -6,6 +6,12 @@ from psycopg import sql
 from lego_engine.dimensions import motif_dimensions
 from lego_engine.encodeur import Encodeur
 
+# L'encodeur des index : une requête doit être encodée par le modèle qui a encodé les pièces.
+MODELE = "nomic-embed-text"
+PREFIXE_DOCUMENT = "search_document: "
+PREFIXE_REQUETE = "search_query: "
+DIMENSION = 768
+
 TABLE = "pieces_nomic_nomcat_base"
 
 # Le filtre passe avant LIMIT : après, il retirerait des pièces du top k sans les remplacer.
