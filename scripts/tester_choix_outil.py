@@ -1,6 +1,6 @@
 """Mesure si le modèle choisit le bon outil et les bons arguments, sur tests/fixtures/demandes_outils.jsonl.
 
-Usage : .venv/bin/python -m scripts.tester_choix_outil --passages 3
+Usage : .venv/bin/python -m scripts.tester_choix_outil --passages 3 [--mcp]
 
 Seule la première réponse du modèle est notée, et aucun outil n'est exécuté : Ollama suffit, sans Postgres.
 """
@@ -9,14 +9,19 @@ import argparse
 import json
 import statistics
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
+from contextlib import nullcontext
 from pathlib import Path
 from typing import Any
 
+import ollama
+
+from lego_engine.client_mcp import outils_mcp
 from lego_engine.dimensions import extraire_dimensions
 from lego_engine.llm import AppelOutil
-from lego_engine.ollama_chat import MODELE_PAR_DEFAUT, OllamaChat
+from lego_engine.ollama_chat import MODELE_PAR_DEFAUT, OllamaChat, traduire_outils
 from lego_engine.outils import OutilsCatalogue
+from lego_engine.server import creer_serveur
 
 DEMANDES = Path("tests/fixtures/demandes_outils.jsonl")
 PARAMETRES = {
@@ -79,6 +84,21 @@ def demandes_instables(passages: list[list[list[AppelOutil]]]) -> int:
     return instables
 
 
+def tokens_des_outils(modele: OllamaChat, outils: Sequence[Callable[..., Any]]) -> int:
+    """Le coût des schémas : l'écart de taille du prompt avec et sans outils."""
+    tailles = []
+    for tools in (traduire_outils(outils), []):
+        reponse = ollama.chat(
+            modele.modele,
+            messages=[{"role": "user", "content": "ok"}],
+            tools=tools,
+            think=modele.reflexion,
+            options={"num_ctx": modele.num_ctx, "num_predict": 1},
+        )
+        tailles.append(reponse.prompt_eval_count or 0)
+    return tailles[0] - tailles[1]
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--modele", default=MODELE_PAR_DEFAUT)
@@ -86,15 +106,23 @@ def main() -> None:
         "--reflexion", action=argparse.BooleanOptionalAction, default=False
     )
     parser.add_argument("--passages", type=int, default=1)
+    parser.add_argument(
+        "--mcp", action="store_true", help="passer par le serveur MCP, en mémoire"
+    )
     args = parser.parse_args()
 
     # Ni encodeur ni connexion : le modèle ne lit que la signature et la docstring, et rien n'est exécuté.
     catalogue = OutilsCatalogue(None, None)  # type: ignore[arg-type]
-    outils: list[Callable[..., Any]] = [
-        catalogue.rechercher_pieces,
-        catalogue.compter_pieces,
-        catalogue.verifier_compatibilite,
-    ]
+    source = (
+        outils_mcp(creer_serveur(catalogue), list(PARAMETRES))
+        if args.mcp
+        else nullcontext({nom: getattr(catalogue, nom) for nom in PARAMETRES})
+    )
+    with source as outils:
+        mesurer(args, list(outils.values()))
+
+
+def mesurer(args: argparse.Namespace, outils: list[Callable[..., Any]]) -> None:
     modele = OllamaChat(args.modele, reflexion=args.reflexion)
     demandes = [
         json.loads(ligne) for ligne in DEMANDES.read_text(encoding="utf-8").splitlines()
@@ -132,13 +160,14 @@ def main() -> None:
                 print(f"   aucun outil : {reponse.texte[:150]!r}")
             print(f"   {note}", flush=True)
 
-    print(f"\n{args.modele}, réflexion : {args.reflexion}")
+    print(f"\n{args.modele}, réflexion : {args.reflexion}, MCP : {args.mcp}")
     for critere in ("outil", "arguments", "requete"):
         scores = []
         for notes_passage in notes:
             valeurs = [n[critere] for n in notes_passage if n[critere] is not None]
             scores.append(f"{sum(map(bool, valeurs))}/{len(valeurs)}")
         print(f"{critere:<10} {'  '.join(scores)}")
+    print(f"tokens des outils  {tokens_des_outils(modele, outils)}")
     print(f"réponses vides     {vides}/{len(durees)}")
     print(f"temps médian       {statistics.median(durees):.1f} s")
     print(f"temps maximal      {max(durees):.1f} s")
