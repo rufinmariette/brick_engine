@@ -85,13 +85,18 @@ def run_agent(
     modele: ModeleChat,
     outils: dict[str, Callable[..., Any]],
     max_etapes: int = 5,
+    controler_appel: Callable[[AppelOutil, list[Message]], str | None] | None = None,
+    controler_reponse: Callable[[str, list[Message]], str | None] | None = None,
 ) -> tuple[str, list[Message]]:
     """Pose la question au modèle, exécute les outils qu'il demande, et renvoie (réponse, conversation).
 
     Une étape est un appel au modèle. Après max_etapes étapes sans réponse, un dernier appel sans outils lui fait
     conclure, et EtapesEpuiseesError porte cette conclusion.
     AgentArreteError est levée si un outil est en panne, si le même appel est demandé trois fois, ou si le modèle
-    se trompe (appel invalide, réponse mal formée) deux étapes de suite.
+    se trompe (appel invalide, réponse mal formée, refus d'un contrôle) deux étapes de suite.
+
+    Les contrôles reçoivent un appel ou une réponse finale, avec la conversation. Ils renvoient le texte du refus,
+    envoyé au modèle, ou None. La conclusion d'EtapesEpuiseesError n'est pas contrôlée.
     """
     if max_etapes < 1:
         raise ValueError("max_etapes doit être positif")
@@ -108,30 +113,40 @@ def run_agent(
         )
         erreur = None
         if not reponse.appels:
-            if not _est_mal_formee(reponse.texte):
+            if _est_mal_formee(reponse.texte):
+                erreur = ALERTE_MAL_FORMEE
+            elif controler_reponse:
+                erreur = controler_reponse(reponse.texte, messages)
+            if erreur is None:
                 return reponse.texte, messages
-            erreur = ALERTE_MAL_FORMEE
-            messages.append({"role": "user", "content": erreur})
+            messages.append({"role": "user", "content": erreur, "alerte": True})
         for appel in reponse.appels:
-            demandes.append(appel)
-            contenu = _controler_repetition(appel, demandes, messages)
-            if contenu is None:
+            message: Message = {"role": "tool", "tool_name": appel.nom, "content": ""}
+            alerte = controler_appel(appel, messages) if controler_appel else None
+            if alerte:
+                # Pas ajouté à demandes : le même appel devient légitime une fois la pièce trouvée.
+                erreur = alerte
+            else:
+                demandes.append(appel)
+                alerte = _controler_repetition(appel, demandes, messages)
+            if alerte is None:
                 try:
-                    contenu = _executer(outils, appel)
+                    message["content"] = _executer(outils, appel)
                 except _AppelInvalideError as e:
-                    contenu = erreur = str(e)
+                    alerte = erreur = str(e)
                 except Exception as e:
                     raise AgentArreteError(
                         f"outil {appel.nom} en panne : {e}", messages
                     ) from e
-            messages.append(
-                {"role": "tool", "tool_name": appel.nom, "content": contenu}
-            )
+            if alerte is not None:
+                message["content"] = alerte
+                message["alerte"] = True
+            messages.append(message)
         if erreur and erreur_precedente:
             raise AgentArreteError(f"deux erreurs de suite : {erreur}", messages)
         erreur_precedente = erreur is not None
 
-    messages.append({"role": "user", "content": ALERTE_PLUS_D_ETAPES})
+    messages.append({"role": "user", "content": ALERTE_PLUS_D_ETAPES, "alerte": True})
     conclusion = modele.repondre(messages=messages, temperature=0)
     messages.append({"role": "assistant", "content": conclusion.texte})
     raise EtapesEpuiseesError(

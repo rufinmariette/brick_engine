@@ -139,7 +139,7 @@ def test_the_exception_carries_the_whole_conversation(outils):
             "appels": [AppelOutil("addition", {"a": 1, "b": 1})],
         },
         {"role": "tool", "tool_name": "addition", "content": "2"},
-        {"role": "user", "content": ALERTE_PLUS_D_ETAPES},
+        {"role": "user", "content": ALERTE_PLUS_D_ETAPES, "alerte": True},
         {"role": "assistant", "content": "Partiel."},
     ]
 
@@ -316,3 +316,68 @@ def test_max_etapes_below_one_is_refused_before_any_call(outils, max_etapes):
     with pytest.raises(ValueError, match="max_etapes"):
         run_agent(QUESTION, modele, outils, max_etapes=max_etapes)
     assert modele.appels == []
+
+
+def test_a_refused_call_is_not_run_and_may_be_asked_again(outils, journal):
+    """Un appel refusé par le contrôle n'est pas exécuté ; redemandé une fois légitime, il l'est, sans alerte de répétition."""
+    refus = iter(["cherche d'abord", None])
+    modele = FauxModele(
+        appel_outil("addition", a=2, b=3),
+        appel_outil("addition", a=2, b=3),
+        Reponse("5"),
+    )
+    r, messages = run_agent(
+        QUESTION, modele, outils, controler_appel=lambda appel, messages: next(refus)
+    )
+    assert r == "5"
+    assert journal == [{"a": 2, "b": 3}]
+    assert messages_outil(messages) == [
+        {
+            "role": "tool",
+            "tool_name": "addition",
+            "content": "cherche d'abord",
+            "alerte": True,
+        },
+        {"role": "tool", "tool_name": "addition", "content": "5"},
+    ]
+
+
+def test_two_refused_calls_in_a_row_stop_the_agent(outils, journal):
+    """Un refus compte comme une erreur : deux étapes de suite, l'agent s'arrête."""
+    modele = FauxModele(*[appel_outil("addition", a=i, b=1) for i in range(2)])
+    with pytest.raises(AgentArreteError, match="deux erreurs de suite : non"):
+        run_agent(QUESTION, modele, outils, controler_appel=lambda *_: "non")
+    assert journal == []
+
+
+def test_a_refused_answer_can_be_corrected(outils):
+    """Une réponse finale refusée revient au modèle avec le motif, et la suivante est renvoyée."""
+    modele = FauxModele(Reponse("C'est 4005."), Reponse("Je ne sais pas."))
+    r, _ = run_agent(
+        QUESTION,
+        modele,
+        outils,
+        controler_reponse=lambda texte, _: "sans source" if "4005" in texte else None,
+    )
+    assert r == "Je ne sais pas."
+    assert modele.appels[1][-1] == {
+        "role": "user",
+        "content": "sans source",
+        "alerte": True,
+    }
+
+
+def test_our_own_messages_are_marked_as_alerts(outils):
+    """Erreur d'outil et répétition : marquées `alerte`, pour ne pas passer pour des informations."""
+    modele = FauxModele(
+        appel_outil("addition", a=1, b=1),
+        appel_outil("addition", a=1, b=1),
+        appel_outil("casse"),
+        Reponse("2"),
+    )
+    _, messages = run_agent(QUESTION, modele, outils)
+    assert [m.get("alerte", False) for m in messages_outil(messages)] == [
+        False,
+        True,
+        True,
+    ]

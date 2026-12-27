@@ -28,6 +28,8 @@ class Message(TypedDict):
     content: str
     appels: NotRequired[list[AppelOutil]]  # rôle assistant : les outils demandés
     tool_name: NotRequired[str]  # rôle tool : l'outil dont content est le résultat
+    # Vrai si le texte vient de notre code (refus, erreur, répétition) : il n'apporte aucune information.
+    alerte: NotRequired[bool]
 
 
 class ModeleChat(Protocol):
