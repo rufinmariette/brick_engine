@@ -7,14 +7,11 @@ Tout tourne en local, sans cloud.
 ## Installation
 
 ```bash
-uv venv .venv && uv pip install -p .venv/bin/python -e '.[dev]'
+uv venv .venv && uv pip install -p .venv/bin/python -e . --group dev --group langgraph
 ```
 
-Le groupe `langgraph` est nécessaire pour les tests et pour les scripts qui utilisent LangGraph. Il n'est pas dans l'image de production :
-
-```bash
-uv pip install -p .venv/bin/python --group langgraph
-```
+`dev` contient pytest, ruff et mypy. `langgraph` est nécessaire pour les tests et pour les scripts qui utilisent LangGraph. Aucun des deux
+n'est dans l'image de production.
 
 ## Tests
 
