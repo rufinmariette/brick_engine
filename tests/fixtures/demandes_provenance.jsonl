@@ -1,0 +1,10 @@
+{"id": 1, "demande": "Une brique Duplo 2x2 est-elle compatible avec une brique 2x4 ?", "pieces": ["3437", "3001"], "total": null}
+{"id": 2, "demande": "J'ai 4 briques 2x4 et 6 plaques 1x2, combien de pièces en tout ?", "pieces": ["3001", "3023"], "total": 10}
+{"id": 3, "demande": "Une plaque 2x2 et une brique Duplo 2x4 sont-elles de la même gamme ?", "pieces": ["3022", "3011"], "total": null}
+{"id": 4, "demande": "Fais le total de 5 briques 1x4 et 3 plaques 2x6, en donnant leurs numéros.", "pieces": ["3010", "3795"], "total": 8}
+{"id": 5, "demande": "Quel est le numéro de la brique 2x3 ?", "pieces": ["3002"], "total": null}
+{"id": 6, "demande": "La plaque 2x4 et la brique 1x6 vont-elles ensemble ?", "pieces": ["3020", "3009"], "total": null}
+{"id": 7, "demande": "Les pièces 3002 et 3437 sont-elles de la même gamme ?", "pieces": ["3002", "3437"], "total": null}
+{"id": 8, "demande": "J'ai 12 pièces 3068b et 9 pièces 3002, combien en tout ?", "pieces": ["3068b", "3002"], "total": 21}
+{"id": 9, "demande": "J'ai 700 pièces 3001 et 800 pièces 3020, combien en tout ?", "pieces": ["3001", "3020"], "total": 1500}
+{"id": 10, "demande": "Vérifie si la 3001 est compatible avec une plaque 4x4.", "pieces": ["3001", "3031"], "total": null}
