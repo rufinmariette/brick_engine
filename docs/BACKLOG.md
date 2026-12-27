@@ -16,13 +16,33 @@ Points différés, pas encore traités. Chacun dit ce qu'on a constaté et la pi
 
 ## Agent
 
-- **PRIORITAIRE : numéros de pièce inventés.** L'agent peut donner un numéro qu'aucun outil n'a renvoyé (« Duplo brick 2x2 : 4005 »,
-  sans recherche ; ce numéro n'est pas au catalogue). Piste : vérifier que chaque numéro de la réponse figure dans la question
-  ou dans un résultat d'outil.
-  Autre cas (`scripts.try_agent`, « Une brique Duplo 2x2 est-elle compatible avec une brique 2x4 ? ») : l'agent passe à
-  `verifier_compatibilite` le numéro `3005` pour la brique 2x4, sans l'avoir cherché. C'est une brique 1x1, et ce numéro est l'exemple donné
-  dans la docstring de l'outil. Contrôler la réponse finale ne suffirait pas : l'outil recopie le numéro dans son résultat.
-  Piste : contrôler aussi les arguments, avant d'exécuter l'outil, et remplacer les exemples de la docstring par des numéros inexistants.
+- **Numéros de pièce inventés : contrôle en place, trois points restent.** `lego_engine.provenance` refuse un numéro qui ne vient ni de la question ni
+  d'un résultat d'outil, dans les arguments et dans la réponse finale. Les numéros d'exemple ont été retirés des docstrings de `compter_pieces` et
+  `verifier_compatibilite`. Sur 10 demandes (`scripts.mesurer_provenance`) : 4 numéros inventés exécutés avant, 0 après ; 6 réussites avant, 9 après,
+  un gain non prouvé (p = 0,25). Un numéro d'exemple fictif (`12345x`) était pire : le modèle en recopiait le format. Restent :
+  - une quantité d'au moins 4 chiffres calculée par le modèle (« 1500 pièces ») est prise pour un numéro inventé ;
+  - un numéro comme `973c01` échappe au contrôle de la réponse (10 % des pièces de base) ;
+  - la conclusion d'`EtapesEpuiseesError` n'est pas contrôlée.
+- **Échecs sur les 20 demandes de `scripts.evaluer_agent`** (`qwen3.5:4b`, un passage) : 16/20 [58 % ; 92 %]. Non corrigés, pour garder ces demandes
+  comme mesure :
+  - Limite non avouée (2/2 demandes hors capacités) : l'agent invente des prix, et répond que la 3001 n'existe qu'en rouge. Piste : consigne système
+    qui dit ce que les outils ne savent pas, à régler sur d'autres demandes.
+  - « tuile 1x2 » cherchée comme `plate 1x2`. Piste : l'exemple de la docstring (point ci-dessous), ou une table de vocabulaire LEGO français-anglais.
+  - Total calculé de tête, et faux (16 au lieu de 8), sans appeler `compter_pieces`. Aucun contrôle ne le voit.
+- **Un outil refusé par l'utilisateur pousse le modèle à inventer** (`scripts/demo_reprise.py`, un essai par texte). « Appel refusé par l'utilisateur » :
+  il répond que la 3003 est une Duplo, ce qui est faux, et le contrôle de provenance ne le voit pas, car 3003 est dans la question. Le texte
+  retenu lui dit d'avouer le manque. Piste : mesurer plusieurs textes sur plusieurs demandes.
+- **LangGraph avec les briques LangChain.** `scripts/agent_langgraph.py` garde nos adaptateurs, pour ne comparer que l'orchestration.
+  Piste : la même boucle avec `ChatOllama` et `ToolNode`, pour voir ce que ces briques remplacent (messages, schémas, erreurs d'outil).
+- **Fixer explicitement `recursion_limit` dans la version LangGraph.** `scripts/agent_langgraph.py` s'arrête grâce à `max_etapes`, mais garde la limite
+  par défaut de LangGraph (10 007 dans la version 1.3.6) : si une flèche du graphe était oubliée, il tournerait presque sans fin. Piste : passer
+  à `invoke` une limite calculée à partir de `max_etapes` (deux nœuds par étape, plus la conclusion).
+- **Le contrôle de provenance connaît les outils par leur nom.** `provenance.py` liste en dur les arguments à vérifier : un outil renommé ou ajouté
+  n'est plus contrôlé, sans aucune erreur. Piste : l'outil déclare lui-même quels paramètres exigent une source (type annoté, ou métadonnée du
+  schéma par MCP), et le client applique la règle à ces paramètres.
+- **L'exemple de `rechercher_pieces` fuit aussi.** Sa docstring donne « brique plate 2x4 » -> `plate 2x4` : pour une brique 2x4, l'agent cherche
+  parfois `plate 2x4` et trouve 3020, une plaque. Le numéro a une source, donc le contrôle de provenance l'accepte.
+  Piste : retirer cet exemple, ou en prendre un sans ambiguïté, puis remesurer (`scripts.mesurer_provenance`).
 - **Embellissement des réponses après un appel d'outil.** Le modèle reformule ou enjolive le résultat de l'outil.
   Piste : consigne dans le prompt système pour s'en tenir aux données renvoyées.
 - **Appel d'outil inutile malgré la docstring.** Avec `llama3.2:3b`, une question générale (« Explique-moi ce
