@@ -10,6 +10,12 @@ Tout tourne en local, sans cloud.
 uv venv .venv && uv pip install -p .venv/bin/python -e '.[dev]'
 ```
 
+Le groupe `langgraph` est nécessaire pour les tests et pour les scripts qui utilisent LangGraph. Il n'est pas dans l'image de production :
+
+```bash
+uv pip install -p .venv/bin/python --group langgraph
+```
+
 ## Tests
 
 ```bash
@@ -64,11 +70,38 @@ Quand l'agent ne peut pas répondre, il lève `AgentArreteError`, qui porte la c
 |---|---|
 | Outil inconnu, ou qui lève `TypeError` ou `ValueError` (arguments refusés) | renvoie l'erreur au modèle ; s'arrête si l'étape suivante est aussi en erreur |
 | Réponse vide, ou appel d'outil écrit en JSON dans le texte | prévient le modèle ; s'arrête si l'étape suivante est aussi en erreur |
+| Appel ou réponse refusé par un contrôle (`controler_appel`, `controler_reponse`) | envoie le motif au modèle, sans exécuter l'outil ; s'arrête si l'étape suivante est aussi en erreur |
 | Même appel (outil et arguments) demandé à nouveau, à la suite ou non | 2e fois : prévient le modèle sans exécuter l'outil ; 3e fois : s'arrête |
 | Outil en panne (toute autre exception) | s'arrête immédiatement |
 | `max_etapes` appels au modèle sans réponse (5 par défaut) | un dernier appel, sans outils, pour conclure, puis `EtapesEpuiseesError`, qui porte cette conclusion (`reponse`) |
 
 `EtapesEpuiseesError` hérite d'`AgentArreteError`.
+
+### Contrôles de provenance
+
+Le modèle peut inventer un numéro de pièce qui existe au catalogue mais désigne une autre pièce : l'outil ne lève alors aucune erreur.
+`lego_engine.provenance` vérifie que chaque numéro vient de la question ou d'un vrai résultat d'outil. `run_agent` reste indépendant de Lego :
+il reçoit deux fonctions, facultatives, qui renvoient le motif du refus ou `None`.
+
+```python
+run_agent(
+    question,
+    modele,
+    outils,
+    controler_appel=controler_appel,
+    controler_reponse=controler_reponse,
+)
+```
+
+- `controler_appel` vérifie les numéros passés à `compter_pieces` et à `verifier_compatibilite`, avant l'exécution.
+- `controler_reponse` vérifie les numéros cités dans la réponse finale : les mots qui commencent par au moins 4 chiffres, sauf les années 1900 à 2099.
+- Les messages écrits par notre code (refus, erreurs, répétitions) sont marqués `alerte` : ils peuvent citer un numéro refusé, et ne sont pas des sources.
+- Les deux vont ensemble : sans `controler_appel`, le résultat d'un outil recopie le numéro inventé, qui devient une source.
+- Le contrôle garantit d'où vient un numéro, pas que c'est la bonne pièce. Autres limites : `docs/BACKLOG.md`.
+
+`scripts.try_agent` active les deux.
+
+### Essayer l'agent
 
 Pour l'essayer (mêmes prérequis que la recherche de pièces, plus bas ; à lancer depuis la racine du dépôt) :
 
@@ -172,7 +205,38 @@ Mesurer l'agent :
 
 # Agent complet sur 4 demandes à plusieurs étapes, avec et sans plan écrit d'avance (Postgres nécessaire)
 .venv/bin/python -m scripts.comparer_plan
+
+# Numéros de pièce inventés, sur 10 demandes, sans et avec les contrôles de provenance (Postgres nécessaire)
+.venv/bin/python -m scripts.mesurer_provenance --nom sans
+.venv/bin/python -m scripts.mesurer_provenance --nom avec --controle
+
+# Agent complet sur 20 demandes : résultat, trajectoire, nombre d'appels et temps (Postgres nécessaire)
+.venv/bin/python -m scripts.evaluer_agent --nom maison
 ```
+
+`evaluer_agent` note séparément le **résultat** (bonnes pièces, texte attendu présent, texte interdit absent) et la **trajectoire** (les outils
+prévus, sans appel en trop). Les attendus sont dans `tests/fixtures/demandes_agent.jsonl` : ne pas régler l'agent sur ces demandes. Avec `qwen3.5:4b` :
+16/20 [58 % ; 92 %], trajectoire 18/20, temps médian 2,4 s. Les conversations sont écrites dans `.cache/provenance/` et `.cache/agent/`.
+
+### Version LangGraph
+
+`scripts/agent_langgraph.py` écrit la boucle de `run_agent` comme un graphe LangGraph, avec les mêmes arguments, résultats et exceptions. Elle sert à comparer
+les deux orchestrations, et à montrer ce que `run_agent` ne fait pas : sauvegarder l'état, s'interrompre avant un outil, reprendre plus tard. Les nœuds
+réutilisent le modèle, les outils et les contrôles du projet, et `tests/test_agent_langgraph.py` y rejoue les tests de `run_agent`. Tout reste local : le
+traçage vers LangSmith est désactivé dans le code. À lancer avec le groupe `langgraph` installé :
+
+```bash
+.venv/bin/python -m scripts.agent_langgraph                              # le graphe, en Mermaid (ni Postgres ni Ollama)
+.venv/bin/python -m scripts.evaluer_agent --nom langgraph --langgraph    # les 20 demandes avec cette boucle
+.venv/bin/python -m scripts.comparer_agents maison langgraph             # différence appariée, demande par demande
+
+# S'arrêter avant l'outil, puis reprendre dans un autre processus (état dans .cache/demo_reprise.sqlite)
+.venv/bin/python -m scripts.demo_reprise poser "Les pièces 3001 et 3003 sont-elles de la même gamme ?"
+.venv/bin/python -m scripts.demo_reprise valider    # ou refuser
+```
+
+Sur les 20 demandes, les deux boucles donnent les mêmes appels et les mêmes réponses, pour 57 lignes de code contre 122 et 23 paquets de plus.
+**`run_agent` est gardée** : l'agent n'a pas besoin de reprise. LangGraph sera à reconsidérer s'il faut sauvegarder, faire valider ou reprendre.
 
 La recherche et les outils lisent la table `catalogue`, à créer une fois :
 
