@@ -5,7 +5,8 @@ Le token du workflow est en lecture seule (`permissions: contents: read`) : la C
 
 ## Job `inspect`
 
-Installe les dépendances depuis `uv.lock` (`uv sync --locked` : échoue si le lockfile n'est plus à jour), puis :
+Installe les dépendances depuis `uv.lock` (`uv sync --locked` : échoue si le lockfile n'est plus à jour), avec
+le groupe `langgraph`, dont les tests de `scripts/agent_langgraph.py` ont besoin et que l'image Docker n'a pas. Puis :
 
 | Étape | Vérifie |
 |---|---|
@@ -36,7 +37,7 @@ Ces points sont suivis dans `docs/BACKLOG.md`.
 ## Reproduire en local
 
 ```bash
-uv sync --locked
+uv sync --locked --group langgraph
 uv run ruff check && uv run ruff format --check && uv run mypy && uv run pytest
 docker build -t lego-engine:dev .
 ```
