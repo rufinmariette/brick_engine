@@ -11,6 +11,7 @@ from typing import Any
 from lego_engine.agent import AgentArreteError, EtapesEpuiseesError, run_agent
 from lego_engine.llm import Message
 from lego_engine.ollama_chat import MODELE_PAR_DEFAUT, OllamaChat
+from lego_engine.provenance import controler_appel, controler_reponse
 from lego_engine.server import ouvrir_outils
 
 LARGEUR_MAX = 200
@@ -65,6 +66,8 @@ def main(argv: Sequence[str] | None = None) -> None:
                     OllamaChat(args.modele),
                     outils,
                     max_etapes=args.max_etapes,
+                    controler_appel=controler_appel,
+                    controler_reponse=controler_reponse,
                 )
             except AgentArreteError as erreur:
                 for message in erreur.messages:
