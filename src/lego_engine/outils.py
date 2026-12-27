@@ -58,13 +58,13 @@ class OutilsCatalogue:
         Il renvoie le total, ou une erreur qui cite les numéros absents du catalogue.
 
         Args:
-            pieces: la liste des pièces, chacune avec son numéro et sa quantité. exemple : [{"part_num": "3005", "quantite": 6}, {"part_num": "3024", "quantite": 1}].
+            pieces: la liste des pièces, chacune avec son numéro et sa quantité. exemple : [{"part_num": "<numéro>", "quantite": 6}, {"part_num": "<numéro>", "quantite": 1}].
         """
         try:
             lignes = [(str(p["part_num"]), int(p["quantite"])) for p in pieces]
         except (TypeError, KeyError, ValueError):
             raise ValueError(
-                'pieces doit être une liste comme [{"part_num": "3005", "quantite": 6}]'
+                'pieces doit être une liste comme [{"part_num": "<numéro>", "quantite": 6}]'
             ) from None
         if any(quantite < 1 for _, quantite in lignes):
             raise ValueError("chaque quantite doit être supérieure ou égale à 1")
@@ -79,8 +79,8 @@ class OutilsCatalogue:
         Il ne sait pas si elles s'emboîtent : dis-le dans ta réponse.
 
         Args:
-            part_num_1: numéro de la première pièce, comme "3005".
-            part_num_2: numéro de la deuxième pièce, comme "3024".
+            part_num_1: numéro de la première pièce.
+            part_num_2: numéro de la deuxième pièce.
         """
         categories = self._categories([part_num_1, part_num_2])
         gammes = {
