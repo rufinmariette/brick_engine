@@ -6,7 +6,8 @@ Le token du workflow est en lecture seule (`permissions: contents: read`) : la C
 ## Job `inspect`
 
 Installe les dépendances depuis `uv.lock` (`uv sync --locked` : échoue si le lockfile n'est plus à jour), avec
-le groupe `langgraph`, dont les tests de `scripts/agent_langgraph.py` ont besoin et que l'image Docker n'a pas. Puis :
+les groupes `langgraph` et `tracing`, dont les tests de `scripts/agent_langgraph.py` et de `scripts/tracage.py` ont besoin et que l'image Docker
+n'a pas. Puis :
 
 | Étape | Vérifie |
 |---|---|
@@ -28,7 +29,7 @@ Lancé seulement si `inspect` passe (`needs: inspect`).
 - les tests `integration` et le benchmark : ils demandent Ollama et un modèle, absents de la CI ;
 - le corps des fonctions non annotées : mypy ne les vérifie pas sans `check_untyped_defs` ;
 - les vulnérabilités de l'image (pas de scan) ;
-- `compose.yaml` : ni `db` (Postgres + pgvector) ni `app` ne sont démarrés ;
+- `compose.yaml` : aucun service (`db`, `mlflow`, `app`) n'est démarré ;
 - l'accès au vrai catalogue : `data/` n'est ni dans le dépôt ni dans l'image ;
 - la publication de l'image : rien n'est poussé vers un registre.
 
@@ -37,7 +38,7 @@ Ces points sont suivis dans `docs/BACKLOG.md`.
 ## Reproduire en local
 
 ```bash
-uv sync --locked --group langgraph
+uv sync --locked --group langgraph --group tracing
 uv run ruff check && uv run ruff format --check && uv run mypy && uv run pytest
 docker build -t lego-engine:dev .
 ```
@@ -45,4 +46,5 @@ docker build -t lego-engine:dev .
 ## Versions à garder alignées
 
 - `uv` : `version` de `setup-uv` dans le workflow et `uv==...` dans le `Dockerfile`.
+- MLflow : image du service `mlflow` dans `compose.yaml` et `mlflow-tracing` dans `pyproject.toml`.
 - Python : `.python-version` et l'image de base `python:3.11-slim-bookworm`.

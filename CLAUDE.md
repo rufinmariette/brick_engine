@@ -13,7 +13,7 @@ Nettoyage de fin de cours : commits libres (petits, sans mention d'IA), et aucun
 
 ## Commandes
 
-- Installation : `uv venv .venv && uv pip install -p .venv/bin/python -e . --group dev --group langgraph`
+- Installation : `uv venv .venv && uv pip install -p .venv/bin/python -e . --group dev --group langgraph --group tracing`
 - Ingestion Rebrickable → `data/lego.duckdb` (télécharge depuis le CDN) : `.venv/bin/python -m lego_engine.ingest`
   - `--no-download` réutilise les CSV déjà présents dans `data/raw/`
 - Tests (hors-ligne) : `.venv/bin/pytest -q`

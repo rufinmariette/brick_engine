@@ -7,11 +7,11 @@ Tout tourne en local, sans cloud.
 ## Installation
 
 ```bash
-uv venv .venv && uv pip install -p .venv/bin/python -e . --group dev --group langgraph
+uv venv .venv && uv pip install -p .venv/bin/python -e . --group dev --group langgraph --group tracing
 ```
 
-`dev` contient pytest, ruff et mypy. `langgraph` est nécessaire pour les tests et pour les scripts qui utilisent LangGraph. Aucun des deux
-n'est dans l'image de production.
+`dev` contient pytest, ruff et mypy. `langgraph` et `tracing` (MLflow) sont nécessaires pour les tests et pour les scripts qui les utilisent. Aucun des
+trois n'est dans l'image de production.
 
 ## Tests
 
@@ -215,6 +215,30 @@ Mesurer l'agent :
 prévus, sans appel en trop). Les attendus sont dans `tests/fixtures/demandes_agent.jsonl` : ne pas régler l'agent sur ces demandes. Avec `qwen3.5:4b` :
 16/20 [58 % ; 92 %], trajectoire 18/20, temps médian 2,4 s. Les conversations sont écrites dans `.cache/provenance/` et `.cache/agent/`.
 
+### Tracer l'agent
+
+Une trace garde le détail d'une demande : un span (une opération chronométrée) par appel au modèle et par outil exécuté. Elle sert à comprendre un échec
+sans relancer l'agent. MLflow les stocke en local, dans le volume `mlflow_data`. À lancer avec le groupe `tracing` installé :
+
+```bash
+docker compose up -d mlflow                                           # premier lancement : télécharge l'image
+.venv/bin/python -m scripts.evaluer_agent --nom avec_traces --tracer  # les 20 demandes, une trace chacune (Postgres nécessaire)
+```
+
+Interface : <http://localhost:5000>, expérience `agent-lego`. Elle n'est accessible que depuis cette machine, et n'a pas de mot de passe.
+
+| Où | Ce qu'on y lit |
+|---|---|
+| Racine `demande` | question, réponse, cause d'arrêt (`cause_arret`), refus et erreurs envoyés au modèle (`alertes`) |
+| `modèle 1`, `modèle 2`… | messages lus, réponse, tokens, réglages, outils proposés avec leur docstring |
+| Un span par outil exécuté | arguments, résultat, étape qui l'a demandé |
+| Étiquettes de la trace | `evaluation` (valeur de `--nom`), `type`, `version` (commit), `reussite` ; pour les échecs : `tags.reussite = 'non'` |
+
+- Un appel refusé ou répété n'est pas exécuté : il n'a pas de span, et se lit dans `alertes`.
+- **MLflow éteint au démarrage** : un avertissement, puis l'évaluation se fait sans traces. **Coupé en route** : l'agent continue, les traces suivantes sont perdues.
+- `run_agent` ne connaît pas MLflow : `scripts/tracage.py` lui passe un modèle et des outils enveloppés. `--tracer` ne s'utilise pas avec `--langgraph`.
+- Les traces contiennent les questions et le texte des erreurs, sans masquage ni suppression automatique (`docs/BACKLOG.md`).
+
 ### Version LangGraph
 
 `scripts/agent_langgraph.py` écrit la boucle de `run_agent` comme un graphe LangGraph, avec les mêmes arguments, résultats et exceptions. Elle sert à comparer
@@ -255,13 +279,13 @@ docker run --rm -v "$PWD/data:/app/data:ro" lego-engine:dev \
 # Le serveur MCP a aussi besoin de Postgres et d'Ollama : le lancer sur l'hôte (voir CLAUDE.md)
 ```
 
-Compose lance `db` (Postgres + pgvector) et `app`. Le mot de passe de la base est lu dans `.env` :
+Compose lance `db` (Postgres + pgvector), `mlflow` (traces de l'agent) et `app`. Le mot de passe de la base est lu dans `.env` :
 `cp .env.example .env`, puis renseigner `POSTGRES_PASSWORD`.
 
 ```bash
 docker compose up -d     # démarre (construit l'image si besoin)
-docker compose down      # arrête et supprime les conteneurs ; le volume pgdata est gardé
-docker compose down -v   # supprime aussi le volume pgdata : la base est perdue
+docker compose down      # arrête et supprime les conteneurs ; les volumes sont gardés
+docker compose down -v   # supprime aussi les volumes : la base et les traces sont perdues
 ```
 
 **Prérequis Ollama.** Ollama tourne sur l'hôte ; le conteneur `app` le joint via `host.docker.internal`.
