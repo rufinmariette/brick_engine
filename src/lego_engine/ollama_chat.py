@@ -39,6 +39,8 @@ def _depuis_ollama(reponse: ollama.ChatResponse) -> Reponse:
             AppelOutil(nom=call.function.name, arguments=dict(call.function.arguments))
             for call in reponse.message.tool_calls or []
         ],
+        tokens_lus=reponse.prompt_eval_count,
+        tokens_produits=reponse.eval_count,
     )
 
 

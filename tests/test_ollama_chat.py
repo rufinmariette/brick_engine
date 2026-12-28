@@ -97,6 +97,15 @@ def test_tool_calls_become_appels_in_order():
     )
 
 
+def test_token_counts_come_from_ollama():
+    """Les tokens gardent leur sens : lus dans le prompt, puis produits par le modèle."""
+    reponse = ollama.ChatResponse.model_validate(
+        {"message": {"role": "assistant"}, "prompt_eval_count": 900, "eval_count": 40}
+    )
+    traduite = _depuis_ollama(reponse)
+    assert (traduite.tokens_lus, traduite.tokens_produits) == (900, 40)
+
+
 def test_every_setting_reaches_ollama_under_its_own_name(monkeypatch):
     """Chaque réglage, de la température à la fenêtre, arrive à ollama.chat sous le nom de paramètre d'Ollama."""
     # create_autospec garde la signature du vrai ollama.chat : un paramètre qui n'existe pas lève TypeError.

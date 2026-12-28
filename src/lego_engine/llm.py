@@ -19,6 +19,9 @@ class Reponse:
 
     texte: str
     appels: list[AppelOutil] = field(default_factory=list)
+    # Tokens du prompt, puis de la réponse ; None si le fournisseur ne les donne pas.
+    tokens_lus: int | None = None
+    tokens_produits: int | None = None
 
 
 class Message(TypedDict):
