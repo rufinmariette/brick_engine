@@ -73,6 +73,23 @@ Points différés, pas encore traités. Chacun dit ce qu'on a constaté et la pi
   chaque paramètre : une valeur par défaut reste obligatoire, et la forme des éléments d'une liste (`items`) est perdue.
   Piste : fournir un schéma complet, écrit ou produit par Pydantic, au lieu de la fonction.
 
+## Traçage
+
+- **Un appel d'outil ne se voit pas dans l'affichage « Pretty » de MLflow.** Dans les entrées d'un span modèle, le message de l'assistant paraît vide :
+  nos messages rangent les appels sous `appels`, clé que l'interface n'affiche pas. Ils sont dans l'affichage JSON. Piste : les traduire en
+  `tool_calls` (format OpenAI) dans `scripts/tracage.py`, avant `set_inputs`.
+- **Surcoût du traçage non établi.** Un passage de chaque sur les 20 demandes : +60 ms par demande en moyenne [6 ; 115], alors que le code de traçage
+  prend 2 ms avec un faux modèle. Piste : plusieurs passages alternés, avec et sans traces, dans un ordre tiré au sort.
+- **Le span de `rechercher_pieces` ne sépare pas l'encodage de la requête et le SQL.** 370 ms en médiane, presque tout le temps des outils.
+  Piste : un span pour chacun, sans que `outils.py` importe MLflow.
+- **À faire avant d'ouvrir l'agent à d'autres utilisateurs.** Rien n'est masqué ni supprimé aujourd'hui dans MLflow :
+  - Données personnelles : question recopiée dans chaque span modèle. Piste : règles (e-mail, téléphone, clé) avant l'envoi, avec
+    `mlflow.tracing.configure(span_processors=...)`. Les reformulations du modèle y échappent.
+  - Texte des exceptions d'outil : le serveur MCP le retire, mais `run_agent` en direct le met dans `AgentArreteError`, donc dans la trace.
+  - Durée : 1 mois pour les traces complètes, puis seulement des cas anonymisés. MLflow a une option d'archivage (`--trace-archival-config`), non essayée.
+- **Indicateurs retenus, non calculés.** Taux d'arrêts anormaux et d'alertes, part de `num_ctx` utilisée (1 502 tokens lus au plus sur 8 192), note d'un LLM
+  sur un échantillon (cours B). Sur les 20 demandes, les deux premiers ne signalent aucun des 4 échecs.
+
 ## Évaluation
 
 - **Résultats holdout de v4.** Les cas 6 et 8 de `cases.jsonl` ne tournent qu'avec `--holdout`
