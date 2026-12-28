@@ -3,8 +3,11 @@
 Les tests qui utilisent `spans` vérifient donc aussi que l'agent répond quand MLflow est coupé en route.
 """
 
+from types import SimpleNamespace
+
 import mlflow
 import pytest
+from mlflow.entities import AssessmentSource
 from mlflow.entities.trace_location import MlflowExperimentLocation
 from ollama._utils import convert_function_to_tool
 
@@ -16,6 +19,7 @@ from scripts.tracage import (
     ModeleTrace,
     connecter,
     etiqueter,
+    noter_trace,
     run_agent_trace,
     tracer_outil,
 )
@@ -175,3 +179,30 @@ def test_labels_lost_by_a_dead_server_are_a_warning(spans, capsys):
     run_agent_trace("q", FauxModele(Reponse("ok")), {})
     etiqueter({"reussite": "oui"})
     assert "Étiquettes non enregistrées" in capsys.readouterr().err
+
+
+def test_a_verdict_goes_to_the_only_trace_of_its_question(monkeypatch):
+    def trace(identifiant, question):
+        racine = SimpleNamespace(inputs={"question": question})
+        return SimpleNamespace(
+            data=SimpleNamespace(spans=[racine]),
+            info=SimpleNamespace(trace_id=identifiant),
+        )
+
+    traces = [
+        trace("t1", "autre"),
+        trace("t2", "q"),
+        trace("t3", "x"),
+        trace("t4", "x"),
+    ]
+    notes: list = []
+    monkeypatch.setattr(mlflow, "search_traces", lambda **_: traces)
+    monkeypatch.setattr(mlflow, "log_feedback", lambda **note: notes.append(note))
+    juge = AssessmentSource(source_type="LLM_JUDGE", source_id="modele")
+
+    assert noter_trace("passage", "q", "juge", False, "Ligne 4.", juge) == "t2"
+    assert (notes[0]["trace_id"], notes[0]["value"]) == ("t2", False)
+    for question in ("inconnue", "x"):
+        with pytest.raises(ValueError, match="traces pour"):
+            noter_trace("passage", question, "juge", False, "Ligne 4.", juge)
+    assert len(notes) == 1

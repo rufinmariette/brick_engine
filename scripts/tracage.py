@@ -18,7 +18,7 @@ os.environ["MLFLOW_HTTP_REQUEST_MAX_RETRIES"] = "0"
 os.environ["MLFLOW_HTTP_REQUEST_TIMEOUT"] = "5"
 
 import mlflow  # noqa: E402
-from mlflow.entities import SpanType  # noqa: E402
+from mlflow.entities import AssessmentSource, SpanType  # noqa: E402
 from mlflow.exceptions import MlflowException  # noqa: E402
 from mlflow.tracing.constant import SpanAttributeKey  # noqa: E402
 
@@ -56,6 +56,35 @@ def etiqueter(etiquettes: dict[str, str]) -> None:
             mlflow.set_trace_tag(trace_id, cle, valeur)
     except MlflowException as e:
         print(f"Étiquettes non enregistrées : {e}", file=sys.stderr)
+
+
+def noter_trace(
+    evaluation: str,
+    question: str,
+    nom: str,
+    correcte: bool,
+    raison: str,
+    source: AssessmentSource,
+) -> str:
+    """Attache un verdict et sa raison à la trace de cette question dans ce passage. Renvoie l'identifiant de la trace.
+
+    Sert après coup, quand un juge ou un humain note des réponses déjà tracées. `connecter` doit avoir été appelé.
+    ValueError si aucune trace ne correspond, ou plusieurs : le verdict irait peut-être à la mauvaise.
+    """
+    traces = [
+        trace
+        for trace in mlflow.search_traces(
+            filter_string=f"tags.evaluation = '{evaluation}'", return_type="list"
+        )
+        if trace.data.spans[0].inputs["question"] == question
+    ]
+    if len(traces) != 1:
+        raise ValueError(f"{len(traces)} traces pour {question!r} dans {evaluation}")
+    trace_id: str = traces[0].info.trace_id
+    mlflow.log_feedback(
+        trace_id=trace_id, name=nom, value=correcte, rationale=raison, source=source
+    )
+    return trace_id
 
 
 class ModeleTrace:
