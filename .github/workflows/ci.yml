@@ -18,7 +18,7 @@ jobs:
           # Même version que dans le Dockerfile : les deux changent ensemble.
           version: "0.12.0"
       # --locked : échoue si uv.lock ne correspond plus à pyproject.toml.
-      - run: uv sync --locked --group langgraph --no-install-project
+      - run: uv sync --locked --group langgraph --group tracing --no-install-project
       - run: uv run ruff check
       - run: uv run ruff format --check
       - run: uv run mypy

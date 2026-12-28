@@ -8,6 +8,20 @@ services:
       - pgdata:/var/lib/postgresql/data
     ports: [127.0.0.1:5432:5432]
 
+  # Traces de l'agent : interface sur http://localhost:5000. Même version que mlflow-tracing dans pyproject.toml.
+  mlflow:
+    image: ghcr.io/mlflow/mlflow:v3.18.2
+    # 0.0.0.0 dans le conteneur, sinon le port publié n'atteint pas le serveur ; l'hôte ne l'ouvre que sur 127.0.0.1.
+    command: >
+      mlflow server --host 0.0.0.0 --port 5000 --workers 1
+      --backend-store-uri sqlite:////mlflow/mlflow.db
+      --artifacts-destination /mlflow/artefacts
+    environment:
+      MLFLOW_DISABLE_TELEMETRY: "true"
+    volumes:
+      - mlflow_data:/mlflow
+    ports: [127.0.0.1:5000:5000]
+
   app:
     image: lego-engine:dev
     build: .
@@ -22,3 +36,4 @@ services:
 
 volumes:
   pgdata:
+  mlflow_data:

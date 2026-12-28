@@ -12,6 +12,8 @@ dependencies = ["duckdb>=1.1", "mcp>=2.3,<3", "ollama", "pydantic", "tiktoken", 
 dev = ["pytest>=8", "ruff", "mypy", "pandas-stubs"]
 # Comparaison d'orchestration seulement (scripts/) : jamais importé par src/, absent de l'image.
 langgraph = ["langgraph", "langgraph-checkpoint-sqlite"]
+# Traçage de l'agent, scripts/ seulement : absent de l'image. Même version que le service mlflow de compose.yaml.
+tracing = ["mlflow-tracing==3.18.2"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
