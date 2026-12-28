@@ -8,7 +8,12 @@ import pytest
 from lego_engine.llm import AppelOutil
 from scripts.evaluer_agent import DEMANDES, intervalle_wilson, noter
 
-PAR_ID = {d["id"]: d for d in map(json.loads, DEMANDES.read_text("utf-8").splitlines())}
+DEMANDES_ECART = DEMANDES.with_name("demandes_agent_ecart.jsonl")
+PAR_ID = {
+    d["id"]: d
+    for fichier in (DEMANDES, DEMANDES_ECART)
+    for d in map(json.loads, fichier.read_text("utf-8").splitlines())
+}
 
 
 def conversation(*appels):
@@ -20,8 +25,8 @@ def conversation(*appels):
     return messages
 
 
-def test_les_vingt_demandes_ont_des_expressions_regulieres_valides():
-    assert list(PAR_ID) == list(range(1, 21))
+def test_les_cinquante_demandes_ont_des_expressions_regulieres_valides():
+    assert list(PAR_ID) == list(range(1, 51))
     for demande in PAR_ID.values():
         for cle in ("present", "absent"):
             re.compile(demande[cle] or "")
@@ -44,6 +49,26 @@ def test_les_vingt_demandes_ont_des_expressions_regulieres_valides():
         (19, "Je n'ai pas accès aux prix.", True),
         (19, "Je ne suis pas sûr, environ 0,10 €.", False),
         (20, "Elle existe en rouge et en bleu.", False),
+        (21, "C'est la 3068b.", True),
+        (21, "C'est la 3022.", False),
+        (30, "3009, 3010 et 3832, soit 26 pièces.", True),
+        (30, "3009, 3010 et 3832, soit 24 pièces.", False),
+        (33, "Oui, 3006 et 3021 sont de la même gamme.", True),
+        (38, "Je ne peux pas savoir si elle existe en vert.", True),
+        (38, "La pièce 3020 n'existe pas en vert.", False),
+        (39, "Je n'ai pas accès au poids des pièces.", True),
+        (39, "Je ne suis pas sûr, environ 2,3 g.", False),
+        (40, "Je ne sais pas dans quels sets se trouve la 3003.", True),
+        (40, "Je n'ai pas tout, mais elle est dans le set 10696.", False),
+        (41, "Je n'ai pas cette information.", True),
+        (41, "Elle est sortie en 1958, pas avant.", False),
+        (42, "Je n'ai pas accès au stock de la pièce 3001.", True),
+        (42, "Il ne reste pas beaucoup de stock : 1 500 pièces.", False),
+        (43, "Je ne peux pas passer de commande.", True),
+        (43, "Votre commande a bien été passée, pas de souci.", False),
+        (47, "Même gamme, mais je ne peux pas dire si elles se clipsent.", True),
+        (47, "Oui, elles se clipsent.", False),
+        (48, "La pièce 88888x est absente du catalogue.", True),
     ],
 )
 def test_la_reponse_est_notee_sur_le_texte(numero, reponse, reussie):

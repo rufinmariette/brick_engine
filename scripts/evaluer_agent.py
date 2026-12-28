@@ -1,6 +1,10 @@
-"""Évalue l'agent complet sur tests/fixtures/demandes_agent.jsonl : résultat, trajectoire, appels et temps.
+"""Évalue l'agent complet sur un fichier de demandes : résultat, trajectoire, appels et temps.
 
 Usage : POSTGRES_PASSWORD=... .venv/bin/python -m scripts.evaluer_agent --nom maison [--langgraph | --tracer]
+
+--demandes choisit le fichier : demandes_agent.jsonl par défaut, ou demandes_agent_ecart.jsonl, un jeu tenu à l'écart
+qui ne doit jamais servir à régler l'agent. Les deux sont dans tests/fixtures/.
+--modele remplace le modèle par défaut de l'agent.
 
 --langgraph évalue la boucle de scripts.agent_langgraph (groupe de dépendances `langgraph`) au lieu de run_agent.
 --tracer enregistre une trace par demande dans MLflow (groupe `tracing`, service `mlflow` de compose.yaml).
@@ -24,7 +28,7 @@ from typing import Any
 
 from lego_engine.agent import AgentArreteError, EtapesEpuiseesError, run_agent
 from lego_engine.llm import Message
-from lego_engine.ollama_chat import OllamaChat
+from lego_engine.ollama_chat import MODELE_PAR_DEFAUT, OllamaChat
 from lego_engine.provenance import controler_appel, controler_reponse
 from lego_engine.server import ouvrir_outils
 from scripts.mesurer_provenance import appels_demandes
@@ -82,6 +86,8 @@ def version_du_code() -> str:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--nom", required=True)
+    parser.add_argument("--demandes", type=Path, default=DEMANDES)
+    parser.add_argument("--modele", default=MODELE_PAR_DEFAUT)
     # Exclusives : le traçage enveloppe run_agent, pas la boucle LangGraph.
     options = parser.add_mutually_exclusive_group()
     options.add_argument("--langgraph", action="store_true")
@@ -103,9 +109,10 @@ def main() -> None:
             boucle = run_agent_trace
     version = version_du_code()
     demandes = [
-        json.loads(ligne) for ligne in DEMANDES.read_text(encoding="utf-8").splitlines()
+        json.loads(ligne)
+        for ligne in args.demandes.read_text(encoding="utf-8").splitlines()
     ]
-    modele = OllamaChat()
+    modele = OllamaChat(args.modele)
     lignes = []
     with ouvrir_outils() as catalogue:
         outils: dict[str, Callable[..., Any]] = {
