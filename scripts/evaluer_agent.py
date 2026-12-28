@@ -1,8 +1,9 @@
 """Évalue l'agent complet sur tests/fixtures/demandes_agent.jsonl : résultat, trajectoire, appels et temps.
 
-Usage : POSTGRES_PASSWORD=... .venv/bin/python -m scripts.evaluer_agent --nom maison [--langgraph]
+Usage : POSTGRES_PASSWORD=... .venv/bin/python -m scripts.evaluer_agent --nom maison [--langgraph | --tracer]
 
 --langgraph évalue la boucle de scripts.agent_langgraph (groupe de dépendances `langgraph`) au lieu de run_agent.
+--tracer enregistre une trace par demande dans MLflow (groupe `tracing`, service `mlflow` de compose.yaml).
 
 Champs d'une demande : `outils`, les appels attendus ; `pieces`, une liste de numéros acceptés par pièce attendue ;
 `present` et `absent`, les expressions régulières que la réponse doit contenir ou non.
@@ -13,6 +14,7 @@ import argparse
 import json
 import re
 import statistics
+import subprocess
 import time
 from collections.abc import Callable
 from dataclasses import asdict
@@ -71,10 +73,19 @@ def noter(
     }
 
 
+def version_du_code() -> str:
+    """Le commit court, suivi de -dirty si des fichiers suivis ont changé depuis."""
+    commande = ["git", "describe", "--always", "--dirty"]
+    return subprocess.check_output(commande, text=True).strip()
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--nom", required=True)
-    parser.add_argument("--langgraph", action="store_true")
+    # Exclusives : le traçage enveloppe run_agent, pas la boucle LangGraph.
+    options = parser.add_mutually_exclusive_group()
+    options.add_argument("--langgraph", action="store_true")
+    options.add_argument("--tracer", action="store_true")
     args = parser.parse_args()
     boucle = run_agent
     if args.langgraph:
@@ -82,6 +93,15 @@ def main() -> None:
         from scripts.agent_langgraph import run_agent_langgraph
 
         boucle = run_agent_langgraph
+    tracer = False
+    if args.tracer:
+        # Importé ici : évaluer sans traces ne demande pas MLflow.
+        from scripts.tracage import connecter, etiqueter, run_agent_trace
+
+        tracer = connecter()
+        if tracer:
+            boucle = run_agent_trace
+    version = version_du_code()
     demandes = [
         json.loads(ligne) for ligne in DEMANDES.read_text(encoding="utf-8").splitlines()
     ]
@@ -112,6 +132,15 @@ def main() -> None:
                 messages, arret = e.messages, str(e)
             duree = time.perf_counter() - debut
             note = noter(demande, reponse, messages, arret)
+            if tracer:
+                etiqueter(
+                    {
+                        "evaluation": args.nom,
+                        "type": demande["type"],
+                        "version": version,
+                        "reussite": "non" if note["raisons"] else "oui",
+                    }
+                )
             lignes.append(
                 {**demande, **note, "duree": duree, "reponse": reponse}
                 | {"messages": messages}
