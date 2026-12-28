@@ -96,6 +96,9 @@ Points différés, pas encore traités. Chacun dit ce qu'on a constaté et la pi
   corrigée après lecture du juge). Il ignore un calcul de tête, une vérification annoncée mais jamais faite, une mauvaise pièce dans une liste, un détail
   faux. Piste : compter comme échec un outil attendu qui manque (pas un appel en trop), et un numéro cité hors de la liste acceptée. Les scores
   changeront : recalculer aussi les anciens.
+- **Part de réponses fausses parmi celles que le code accepte : inconnue.** Les 30 fiches de `annotations_juge.jsonl` ont été choisies à la main, en partie
+  parce qu'un désaccord avec le code était attendu : le rappel mesuré (1 sur 6) ne se généralise pas. Piste : tirer au hasard des réponses que le code
+  accepte, les relire à la main avec la consigne de `scripts/annoter.py`, et donner la part de fausses avec son intervalle.
 - **Le juge LLM accuse trop** (`scripts.juger`, `qwen3.5:4b`, mêmes 15 réponses). Avec le résultat attendu : 6 fausses sur 6 repérées, 3 bonnes sur 9
   refusées, kappa 0,62. Sans : 4 sur 6, 5 sur 9 refusées, kappa 0,10. L'unique révision du prompt a fait passer les fausses alarmes de 0 à 3 sur les 5
   bonnes réponses d'ajustement. Piste : retravailler le prompt, puis mesurer sur de nouvelles fiches annotées : celles-ci ont servi.

@@ -261,6 +261,8 @@ code et d'un juge qui accepte tout. Sur les 15 fiches à l'aveugle, dont 6 fauss
 
 - La note d'une fiche a été corrigée après lecture du juge ; avant, les kappas étaient de 0,50, 0,00 et 0,25. Avec 6 réponses fausses, ces écarts sont des
   indices, pas des preuves.
+- **Le rappel du code et la comparaison entre le code et le juge ne se généralisent pas.** Les 30 fiches ont été choisies à la main, en partie parce
+  qu'un désaccord avec le code était attendu : elles montrent que ces erreurs existent, pas leur fréquence.
 - **Sans le résultat attendu, le juge n'est pas utilisable** : il refuse presque autant de bonnes réponses que de mauvaises.
 - `tester_biais` : aucun verdict changé sur 8 réponses, avec ou sans l'attendu. Le test ne tranche pas, sa limite est dans la docstring.
 - ⚠️ Ollama garde chaque prompt en RAM. Avec moins de 8 Go, décharger le modèle entre deux mesures (`ollama stop qwen3.5:4b`).
