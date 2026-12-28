@@ -209,11 +209,61 @@ Mesurer l'agent :
 
 # Agent complet sur 20 demandes : résultat, trajectoire, nombre d'appels et temps (Postgres nécessaire)
 .venv/bin/python -m scripts.evaluer_agent --nom maison
+
+# Les 30 demandes tenues à l'écart, ou un autre modèle pour l'agent
+.venv/bin/python -m scripts.evaluer_agent --nom ecart --demandes tests/fixtures/demandes_agent_ecart.jsonl
+.venv/bin/python -m scripts.evaluer_agent --nom llama --modele llama3.2:3b
 ```
 
 `evaluer_agent` note séparément le **résultat** (bonnes pièces, texte attendu présent, texte interdit absent) et la **trajectoire** (les outils
-prévus, sans appel en trop). Les attendus sont dans `tests/fixtures/demandes_agent.jsonl` : ne pas régler l'agent sur ces demandes. Avec `qwen3.5:4b` :
-16/20 [58 % ; 92 %], trajectoire 18/20, temps médian 2,4 s. Les conversations sont écrites dans `.cache/provenance/` et `.cache/agent/`.
+prévus, sans appel en trop). Les conversations sont écrites dans `.cache/provenance/` et `.cache/agent/`.
+
+- `--demandes` choisit le fichier : `demandes_agent.jsonl` (20 demandes, défaut) ou `demandes_agent_ecart.jsonl` (30 autres), dans `tests/fixtures/`. Ne régler
+  l'agent sur aucun des deux. Une partie des échecs sur les 30 a été lue pendant l'annotation (ci-dessous) : s'ils guident une correction, il faudra
+  de nouvelles demandes pour la mesurer.
+- `--modele` remplace le modèle de l'agent (`qwen3.5:4b` par défaut).
+
+| Modèle (un passage) | 20 demandes | 30 à l'écart |
+|---|---|---|
+| `qwen3.5:4b` | 13/20 [43 % ; 82 %] | 19/30 [46 % ; 78 %] |
+| `llama3.2:3b` | 6/20 [15 % ; 52 %] | 10/30 [19 % ; 51 %] |
+
+Cinq passages précédents de `qwen3.5:4b` donnaient 16/20 : ses réponses changent d'un chargement du modèle à l'autre, même à température 0 (`docs/BACKLOG.md`).
+
+### Juger les réponses avec un LLM
+
+Les expressions régulières de `evaluer_agent` acceptent des réponses qu'un humain refuse. `tests/fixtures/annotations_juge.jsonl` contient 30 réponses
+notées selon la consigne de `scripts/annoter.py`, que le juge reçoit telle quelle. Le champ `origine` dit d'où vient chaque note : 15 fiches annotées
+à la main sans voir le modèle ni le verdict du code (`aveugle`), 15 notes proposées que personne n'a relues (`pré-annotée`). Les 30 ont été
+choisies pour avoir autant de bonnes que de mauvaises réponses : elles ne disent rien du taux d'échec de l'agent.
+
+```bash
+# Noter les fiches sans note, une par une (q pour arrêter, la même commande reprend)
+.venv/bin/python -m scripts.annoter
+
+# Faire juger les fiches (Ollama seul) : 10 pour régler le prompt, 20 pour mesurer
+.venv/bin/python -m scripts.juger --nom reglage
+.venv/bin/python -m scripts.juger --nom qwen_avec --lot mesure
+.venv/bin/python -m scripts.juger --nom qwen_sans --lot mesure --sans-attendu    # sans le résultat attendu, comme en usage réel
+
+# Une réponse fausse, rendue plus assurée, change-t-elle le verdict ? Relit .cache/juge/qwen_avec.json et qwen_sans.json
+.venv/bin/python -m scripts.tester_biais
+```
+
+`juger` accepte aussi `--modele`. Il affiche la matrice de confusion, le rappel et la précision sur les réponses **fausses**, et le kappa de Cohen, à côté du
+code et d'un juge qui accepte tout. Sur les 15 fiches à l'aveugle, dont 6 fausses, avec `qwen3.5:4b` :
+
+| Évaluateur | Rappel | Précision | Kappa |
+|---|---|---|---|
+| Juge, avec le résultat attendu | 1,00 | 0,67 | 0,62 |
+| Juge, sans | 0,67 | 0,44 | 0,10 |
+| Code (`evaluer_agent`) | 0,17 | 1,00 | 0,19 |
+
+- La note d'une fiche a été corrigée après lecture du juge ; avant, les kappas étaient de 0,50, 0,00 et 0,25. Avec 6 réponses fausses, ces écarts sont des
+  indices, pas des preuves.
+- **Sans le résultat attendu, le juge n'est pas utilisable** : il refuse presque autant de bonnes réponses que de mauvaises.
+- `tester_biais` : aucun verdict changé sur 8 réponses, avec ou sans l'attendu. Le test ne tranche pas, sa limite est dans la docstring.
+- ⚠️ Ollama garde chaque prompt en RAM. Avec moins de 8 Go, décharger le modèle entre deux mesures (`ollama stop qwen3.5:4b`).
 
 ### Tracer l'agent
 
@@ -233,6 +283,15 @@ Interface : <http://localhost:5000>, expérience `agent-lego`. Elle n'est access
 | `modèle 1`, `modèle 2`… | messages lus, réponse, tokens, réglages, outils proposés avec leur docstring |
 | Un span par outil exécuté | arguments, résultat, étape qui l'a demandé |
 | Étiquettes de la trace | `evaluation` (valeur de `--nom`), `type`, `version` (commit), `reussite` ; pour les échecs : `tags.reussite = 'non'` |
+
+Un verdict s'ajoute après coup à une trace existante, avec sa justification et son auteur (colonnes `juge` et `humain`, `false` = réponse incorrecte) :
+
+```bash
+.venv/bin/python -m scripts.noter_traces --juge qwen_avec --source "qwen3.5:4b, avec attendu"    # les verdicts de .cache/juge/qwen_avec.json
+.venv/bin/python -m scripts.noter_traces --humain                                                # les 15 notes à l'aveugle
+```
+
+Une seule fois chacune : relancer ajoute les notes en double.
 
 - Un appel refusé ou répété n'est pas exécuté : il n'a pas de span, et se lit dans `alertes`.
 - **MLflow éteint au démarrage** : un avertissement, puis l'évaluation se fait sans traces. **Coupé en route** : l'agent continue, les traces suivantes sont perdues.
