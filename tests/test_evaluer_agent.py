@@ -2,11 +2,20 @@
 
 import json
 import re
+from types import SimpleNamespace
 
 import pytest
 
 from lego_engine.llm import AppelOutil
-from scripts.evaluer_agent import DEMANDES, intervalle_wilson, noter
+from lego_engine.ollama_chat import OllamaChat
+from scripts import evaluer_agent
+from scripts.evaluer_agent import (
+    DEMANDES,
+    decrire_reglages,
+    intervalle_wilson,
+    noter,
+    version_ollama,
+)
 
 DEMANDES_ECART = DEMANDES.with_name("demandes_agent_ecart.jsonl")
 PAR_ID = {
@@ -96,3 +105,35 @@ def test_intervalle_wilson():
 
     assert bas == pytest.approx(0.531, abs=0.001)
     assert haut == pytest.approx(0.888, abs=0.001)
+
+
+@pytest.mark.parametrize(
+    "sortie",
+    [
+        "ollama version is 0.41.0\n",
+        "ollama version is 0.41.0\nWarning: client version is 0.40.25\n",
+    ],
+)
+def test_la_version_enregistree_est_celle_du_serveur(monkeypatch, sortie):
+    monkeypatch.setattr(
+        evaluer_agent.subprocess, "check_output", lambda *_, **__: sortie
+    )
+
+    assert version_ollama() == "0.41.0"
+
+
+def test_les_reglages_identifient_ollama_et_le_modele_exact(monkeypatch):
+    """L'empreinte est celle du modèle évalué, pas d'un autre modèle installé."""
+    modeles = [
+        SimpleNamespace(model="autre", digest="aaa"),
+        SimpleNamespace(model="m", digest="bbb"),
+    ]
+    monkeypatch.setattr(
+        evaluer_agent.ollama, "list", lambda: SimpleNamespace(models=modeles)
+    )
+    monkeypatch.setattr(evaluer_agent, "version_ollama", lambda: "0.41.0")
+
+    reglages = decrire_reglages(OllamaChat("m", options={"num_batch": 512}), None)
+
+    assert (reglages["ollama"], reglages["modele"]) == ("0.41.0", "m")
+    assert (reglages["empreinte"], reglages["num_batch"]) == ("bbb", 512)
