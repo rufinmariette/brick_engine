@@ -13,6 +13,8 @@ Usage : POSTGRES_PASSWORD=... .venv/bin/python -m scripts.evaluer_agent --nom ma
 
 Champs d'une demande : `outils`, les appels attendus ; `pieces`, une liste de numéros acceptés par pièce attendue ;
 `present` et `absent`, les expressions régulières que la réponse doit contenir ou non.
+Une demande échoue aussi si un outil attendu n'est jamais appelé, si une pièce proposée ne convient pas, ou si le total ne
+vient pas de compter_pieces.
 Les conversations sont écrites dans .cache/agent/NOM.json, et les réglages du passage dans NOM.reglages.json.
 """
 
@@ -32,9 +34,9 @@ from typing import Any
 import ollama
 
 from lego_engine.agent import AgentArreteError, EtapesEpuiseesError, run_agent
-from lego_engine.llm import Message, Reponse
+from lego_engine.llm import AppelOutil, Message, Reponse
 from lego_engine.ollama_chat import MODELE_PAR_DEFAUT, OllamaChat
-from lego_engine.provenance import controler_appel, controler_reponse
+from lego_engine.provenance import NUMERO, controler_appel, controler_reponse
 from lego_engine.server import ouvrir_outils
 from scripts.mesurer_provenance import appels_demandes
 from scripts.tester_biais import ram_disponible_mo
@@ -93,6 +95,26 @@ def noter(
     if demande["absent"] and re.search(demande["absent"], texte, re.IGNORECASE):
         raisons.append("texte interdit présent")
     noms = [appel.nom for appel, _, _ in appels]
+    for outil in sorted(set(demande["outils"]) - set(noms)):
+        raisons.append(f"outil jamais appelé : {outil}")
+    if demande["pieces"]:
+        connus = NUMERO.findall(demande["demande"]) + sum(demande["pieces"], [])
+        # Le contrôle de provenance accepte tout numéro trouvé par un outil, même si la pièce ne convient pas.
+        # La consigne d'annotation permet de citer d'autres pièces, si elles sont présentées comme telles.
+        proposees = re.split(r"\b(?:autre|voisine?)s?\b", texte, flags=re.IGNORECASE)[0]
+        for numero in dict.fromkeys(NUMERO.findall(proposees)):
+            if numero not in connus:
+                raisons.append(f"pièce qui ne convient pas : {numero}")
+    # Une pièce inexistante fait échouer compter_pieces : il n'y a pas de total à retrouver.
+    if "compter_pieces" in noms and demande["type"] in ("comptage", "étapes"):
+        totaux = [
+            message["content"]
+            for message in messages
+            if message.get("tool_name") == "compter_pieces"
+            and not message.get("alerte")
+        ]
+        if not any(re.search(demande["present"], total) for total in totaux):
+            raisons.append("total qui ne vient pas de compter_pieces")
     if not demande["outils"] and noms and demande["type"] == "sans outil":
         raisons.append("outil appelé pour rien")
     return {
@@ -100,6 +122,20 @@ def noter(
         "trajectoire": sorted(noms) == sorted(demande["outils"]),
         "appels": len(noms),
     }
+
+
+def relire(nom: str) -> list[dict[str, Any]]:
+    """Un passage enregistré dans .cache/agent, noté à nouveau avec les règles actuelles."""
+    lignes = json.loads((SORTIE / f"{nom}.json").read_text(encoding="utf-8"))
+    for ligne in lignes:
+        for message in ligne["messages"]:
+            if "appels" in message:
+                message["appels"] = [AppelOutil(**a) for a in message["appels"]]
+        prefixe = "arrêt : "
+        arrets = [r for r in ligne["raisons"] if r.startswith(prefixe)]
+        arret = arrets[0].removeprefix(prefixe) if arrets else ""
+        ligne |= noter(ligne, ligne["reponse"], ligne["messages"], arret)
+    return lignes
 
 
 def decharger(modele: str) -> None:

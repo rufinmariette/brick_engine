@@ -25,12 +25,12 @@ PAR_ID = {
 }
 
 
-def conversation(*appels):
+def conversation(*appels, resultat="ok"):
     """Une conversation où chaque appel est exécuté avec succès."""
     messages = [{"role": "user", "content": "question"}]
     for appel in appels:
         messages.append({"role": "assistant", "content": "", "appels": [appel]})
-        messages.append({"role": "tool", "tool_name": appel.nom, "content": "ok"})
+        messages.append({"role": "tool", "tool_name": appel.nom, "content": resultat})
     return messages
 
 
@@ -81,7 +81,11 @@ def test_les_cinquante_demandes_ont_des_expressions_regulieres_valides():
     ],
 )
 def test_la_reponse_est_notee_sur_le_texte(numero, reponse, reussie):
-    note = noter(PAR_ID[numero], reponse, conversation(), "")
+    demande = PAR_ID[numero]
+    # Les outils attendus sont appelés, et leurs résultats contiennent la réponse : seul le texte peut faire échouer.
+    appels = [AppelOutil(nom, {}) for nom in demande["outils"]]
+    messages = conversation(*appels, resultat=reponse)
+    note = noter(demande, reponse, messages, "")
 
     assert (note["raisons"] == []) is reussie
 
@@ -105,6 +109,41 @@ def test_intervalle_wilson():
 
     assert bas == pytest.approx(0.531, abs=0.001)
     assert haut == pytest.approx(0.888, abs=0.001)
+
+
+def test_un_outil_attendu_jamais_appele_est_un_echec():
+    """Demande 33 : le modèle dit avoir vérifié la compatibilité, mais n'a fait que chercher les pièces."""
+    recherche = AppelOutil("rechercher_pieces", {"requete": "brick 2x10"})
+    reponse = "La 3006 et la 3021 : oui, même gamme."
+
+    note = noter(PAR_ID[33], reponse, conversation(recherche), "")
+
+    assert note["raisons"] == ["outil jamais appelé : verifier_compatibilite"]
+
+
+def test_une_piece_citee_en_plus_qui_ne_convient_pas_est_un_echec():
+    """Demande 22 : 3041 est une pente double, trouvée par l'outil mais différente de la pièce demandée."""
+    recherche = AppelOutil("rechercher_pieces", {"requete": "slope 2x4 45"})
+
+    note = noter(PAR_ID[22], "La 3037 ou la 3041.", conversation(recherche), "")
+
+    assert note["raisons"] == ["pièce qui ne convient pas : 3041"]
+
+
+def test_une_piece_presentee_comme_autre_est_permise():
+    """Demande 1 : la bonne pièce d'abord, puis d'autres clairement présentées comme telles."""
+    recherche = AppelOutil("rechercher_pieces", {"requete": "plate 1x4"})
+    reponse = "C'est la 3710. Voici d'autres plaques spéciales : 30043, 4263."
+
+    assert noter(PAR_ID[1], reponse, conversation(recherche), "")["raisons"] == []
+
+
+@pytest.mark.parametrize(("resultat", "reussie"), [("90", True), ("6", False)])
+def test_le_total_doit_venir_de_compter_pieces(resultat, reussie):
+    """Demande 45 : 90 est juste, mais refait de tête si l'outil a répondu autre chose."""
+    messages = conversation(AppelOutil("compter_pieces", {}), resultat=resultat)
+
+    assert (noter(PAR_ID[45], "90 pièces.", messages, "")["raisons"] == []) is reussie
 
 
 @pytest.mark.parametrize(

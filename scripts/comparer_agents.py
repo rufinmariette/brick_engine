@@ -4,14 +4,13 @@ Usage : .venv/bin/python -m scripts.comparer_agents maison langgraph
 """
 
 import argparse
-import json
 from math import comb
 from typing import Any
 
 import numpy as np
 
 from scripts.comparer import intervalle_bootstrap
-from scripts.evaluer_agent import SORTIE
+from scripts.evaluer_agent import relire
 
 
 def p_mcnemar(gagnees: int, perdues: int) -> float:
@@ -31,10 +30,8 @@ def main() -> None:
     parser.add_argument("reference")
     parser.add_argument("autre")
     args = parser.parse_args()
-    reference, autre = (
-        json.loads((SORTIE / f"{nom}.json").read_text(encoding="utf-8"))
-        for nom in (args.reference, args.autre)
-    )
+    # Notés à nouveau : deux passages d'avant et d'après un changement des règles restent comparables.
+    reference, autre = relire(args.reference), relire(args.autre)
     paires = list(zip(reference, autre, strict=True))
     ecarts = np.array([(not b["raisons"]) - (not a["raisons"]) for a, b in paires])
     gagnees, perdues = int((ecarts > 0).sum()), int((ecarts < 0).sum())

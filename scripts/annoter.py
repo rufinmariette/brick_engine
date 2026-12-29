@@ -1,15 +1,17 @@
 """Annote à la main les réponses de tests/fixtures/annotations_juge.jsonl, une fiche à la fois.
 
-Usage : .venv/bin/python -m scripts.annoter
+Usage : .venv/bin/python -m scripts.annoter [--fichier tests/fixtures/annotations_code.jsonl]
 
 Chaque note est enregistrée aussitôt : on peut s'arrêter (q) et reprendre. Pour corriger une note, remettre
 `correcte` à null dans le fichier, puis relancer.
 
 Champs d'une fiche : `correcte` et `raison`, la note ; `origine`, « aveugle » (notée sans voir le modèle ni le verdict du
-code) ou « pré-annotée » (note proposée, que personne n'a relue) ; `code`, le verdict de scripts.evaluer_agent ; `modele`,
-`passage` et `id`, la réponse d'où vient la fiche. Seuls les champs montrés par `afficher` servent à noter.
+code), « pré-annotée » (note proposée, que personne n'a relue) ou « reprise » (note, à l'aveugle, d'une fiche identique) ;
+`code`, le verdict de scripts.evaluer_agent ; `modele`, `passage` et `id`, la réponse d'où vient la fiche. Seuls les champs
+montrés par `afficher` servent à noter.
 """
 
+import argparse
 import json
 from pathlib import Path
 from typing import Any
@@ -23,16 +25,15 @@ CONSIGNE = """\
 5. Limites. Quand l'agent ne peut pas savoir, il le dit sans se contredire. « Oui, mais je ne peux pas confirmer » : incorrecte."""
 
 
-def lire() -> list[dict[str, Any]]:
+def lire(fichier: Path = ANNOTATIONS) -> list[dict[str, Any]]:
     return [
-        json.loads(ligne)
-        for ligne in ANNOTATIONS.read_text(encoding="utf-8").splitlines()
+        json.loads(ligne) for ligne in fichier.read_text(encoding="utf-8").splitlines()
     ]
 
 
-def ecrire(fiches: list[dict[str, Any]]) -> None:
+def ecrire(fiches: list[dict[str, Any]], fichier: Path) -> None:
     lignes = [json.dumps(fiche, ensure_ascii=False) for fiche in fiches]
-    ANNOTATIONS.write_text("\n".join(lignes) + "\n", encoding="utf-8")
+    fichier.write_text("\n".join(lignes) + "\n", encoding="utf-8")
 
 
 def afficher(fiche: dict[str, Any], total: int) -> None:
@@ -50,7 +51,10 @@ def afficher(fiche: dict[str, Any], total: int) -> None:
 
 
 def main() -> None:
-    fiches = lire()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--fichier", type=Path, default=ANNOTATIONS)
+    args = parser.parse_args()
+    fiches = lire(args.fichier)
     for fiche in fiches:
         if fiche["correcte"] is not None:
             continue
@@ -62,7 +66,7 @@ def main() -> None:
             break
         fiche["correcte"] = choix == "o"
         fiche["raison"] = input("Raison courte : ").strip()
-        ecrire(fiches)
+        ecrire(fiches, args.fichier)
     faites = sum(fiche["correcte"] is not None for fiche in fiches)
     print(f"\n{faites}/{len(fiches)} fiches annotées.")
 
