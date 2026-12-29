@@ -121,9 +121,8 @@ def test_every_setting_reaches_ollama_under_its_own_name(monkeypatch):
     ]
     outils = [len]
     schema = {"type": "object"}
-    reponse = OllamaChat("m", reflexion=True, num_ctx=1000).repondre(
-        messages, temperature=0.3, outils=outils, schema=schema
-    )
+    modele = OllamaChat("m", reflexion=True, num_ctx=1000, options={"num_batch": 512})
+    reponse = modele.repondre(messages, temperature=0.3, outils=outils, schema=schema)
     assert reponse == Reponse("ok", [])
     chat.assert_called_once_with(
         "m",
@@ -131,7 +130,7 @@ def test_every_setting_reaches_ollama_under_its_own_name(monkeypatch):
         tools=outils,
         think=True,
         format=schema,
-        options={"temperature": 0.3, "num_ctx": 1000},
+        options={"temperature": 0.3, "num_ctx": 1000, "num_batch": 512},
     )
 
 

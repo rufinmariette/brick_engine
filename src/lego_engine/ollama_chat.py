@@ -52,15 +52,18 @@ class OllamaChat:
         modele: str = MODELE_PAR_DEFAUT,
         reflexion: bool | None = False,
         num_ctx: int = 8192,
+        options: dict[str, Any] | None = None,
     ) -> None:
         """reflexion : le modèle écrit un brouillon avant de répondre. None garde le réglage d'Ollama pour ce modèle.
 
         num_ctx : taille de la fenêtre en tokens, prompt et réponse compris. Au-delà, Ollama retire sans erreur
         les premiers messages, donc la question.
+        options : autres réglages d'Ollama (num_batch, num_gpu, seed…). Il choisit lui-même ceux qui manquent.
         """
         self.modele = modele
         self.reflexion = reflexion
         self.num_ctx = num_ctx
+        self.options = options or {}
 
     def repondre(
         self,
@@ -76,6 +79,10 @@ class OllamaChat:
             tools=traduire_outils(outils),
             think=self.reflexion,
             format=schema,
-            options={"temperature": temperature, "num_ctx": self.num_ctx},
+            options={
+                "temperature": temperature,
+                "num_ctx": self.num_ctx,
+                **self.options,
+            },
         )
         return _depuis_ollama(reponse)
