@@ -215,20 +215,54 @@ Mesurer l'agent :
 .venv/bin/python -m scripts.evaluer_agent --nom llama --modele llama3.2:3b
 ```
 
-`evaluer_agent` note séparément le **résultat** (bonnes pièces, texte attendu présent, texte interdit absent) et la **trajectoire** (les outils
-prévus, sans appel en trop). Les conversations sont écrites dans `.cache/provenance/` et `.cache/agent/`.
+`evaluer_agent` note séparément le **résultat** et la **trajectoire** (les outils prévus, sans appel en trop). Le résultat échoue si une pièce attendue manque,
+si une pièce proposée ne convient pas, si un outil attendu n'est jamais appelé, si le total ne vient pas de `compter_pieces`, ou selon le texte attendu ou interdit.
+Les conversations sont écrites dans `.cache/provenance/` et `.cache/agent/`, avec les réglages de chaque passage dans `NOM.reglages.json`.
 
-- `--demandes` choisit le fichier : `demandes_agent.jsonl` (20 demandes, défaut) ou `demandes_agent_ecart.jsonl` (30 autres), dans `tests/fixtures/`. Ne régler
-  l'agent sur aucun des deux. Une partie des échecs sur les 30 a été lue pendant l'annotation (ci-dessous) : s'ils guident une correction, il faudra
-  de nouvelles demandes pour la mesurer.
-- `--modele` remplace le modèle de l'agent (`qwen3.5:4b` par défaut).
+- `--demandes` choisit un ou plusieurs fichiers : `demandes_agent.jsonl` (20 demandes, défaut) et `demandes_agent_ecart.jsonl` (30 autres), dans
+  `tests/fixtures/`. Ne régler l'agent sur aucun des deux : une partie des échecs a déjà été lue, il faudra de nouvelles demandes pour mesurer une correction.
+- `--modele` remplace le modèle de l'agent (`qwen3.5:4b` par défaut), `--reflexion` le laisse écrire un brouillon, `--melange N` change l'ordre des demandes.
 
-| Modèle (un passage) | 20 demandes | 30 à l'écart |
+**Rapport complet** : une commande évalue l'agent sans et avec réflexion (environ 10 min), écrit `rapports/NOM.md` et enregistre un run MLflow par configuration
+(expérience `evaluation-agent`). Prérequis : Postgres, Ollama, le groupe `tracing`, le service `mlflow`, et les passages `c_p1` à `c_p3` dans `.cache/agent/`, qui
+servent à mesurer le bruit. Le rapport note la version d'Ollama et l'empreinte du modèle : comparer d'abord ces réglages quand un score change.
+
+```bash
+.venv/bin/python -m scripts.rapport --nom r2
+.venv/bin/python -m scripts.rapport --nom r1 --reutiliser c_sans c_avec    # relit deux passages de .cache/agent, sans Postgres ni Ollama
+```
+
+| `qwen3.5:4b`, 50 demandes | Réussite | Temps médian |
 |---|---|---|
-| `qwen3.5:4b` | 13/20 [43 % ; 82 %] | 19/30 [46 % ; 78 %] |
-| `llama3.2:3b` | 6/20 [15 % ; 52 %] | 10/30 [19 % ; 51 %] |
+| Sans réflexion | 28/50 [42 % ; 69 %] | 2,7 s |
+| Avec réflexion | 37/50 [60 % ; 84 %] | 6,9 s |
 
-Cinq passages précédents de `qwen3.5:4b` donnaient 16/20 : ses réponses changent d'un chargement du modèle à l'autre, même à température 0 (`docs/BACKLOG.md`).
+Écart : +9 demandes, soit +18 points [+4 ; +32]. `llama3.2:3b`, mesuré le 28 décembre avec des réglages libres : 15/50 [19 % ; 44 %]. Règle de décision et choix retenu : `docs/decision_reflexion.md`.
+
+**Stabilité.** À température 0, les réponses dépendent de `num_batch` et de la répartition entre GPU et processeur, qu'Ollama choisit selon la mémoire libre.
+`evaluer_agent` les fixe, et recharge le modèle toutes les 10 demandes :
+
+| Réglage | Valeur | Rôle |
+|---|---|---|
+| `num_batch` | 1024 | taille des lots de lecture du prompt |
+| `num_gpu` | 99 | nombre de couches sur le GPU ; 99 : toutes |
+| `seed` | 0 | sans effet à température 0 |
+| `num_ctx` | 8192 | 1 911 tokens au plus par appel, avec réflexion |
+
+Avec eux, 50 réponses sur 50 sont identiques d'un passage à l'autre : trois passages sans réflexion, dont un dans un autre ordre, et deux avec.
+
+```bash
+.venv/bin/python -m scripts.tester_stabilite --conditions "num_batch 512" "graine 1"    # quels réglages changent les réponses (Ollama seul)
+```
+
+**Vérifier la notation.** `annotations_code.jsonl` contient 15 réponses tirées au hasard parmi celles que le code acceptait, puis relues à la main : 6 étaient fausses
+(1 seule repérée à la première lecture ; la deuxième n'était plus à l'aveugle). Avec les règles actuelles, il en reste 4 sur 13. Ce sont toutes des phrases libres, que le code ne sait pas vérifier.
+
+```bash
+.venv/bin/python -m scripts.tirer_fiches c_p1                                                   # échoue si le fichier existe
+.venv/bin/python -m scripts.annoter --fichier tests/fixtures/annotations_code.jsonl
+.venv/bin/python -m scripts.verifier_notation                                                   # code contre notes humaines
+```
 
 ### Juger les réponses avec un LLM
 
@@ -257,7 +291,7 @@ code et d'un juge qui accepte tout. Sur les 15 fiches à l'aveugle, dont 6 fauss
 |---|---|---|---|
 | Juge, avec le résultat attendu | 1,00 | 0,67 | 0,62 |
 | Juge, sans | 0,67 | 0,44 | 0,10 |
-| Code (`evaluer_agent`) | 0,17 | 1,00 | 0,19 |
+| Code (`evaluer_agent`, règles d'avant le 29 décembre) | 0,17 | 1,00 | 0,19 |
 
 - La note d'une fiche a été corrigée après lecture du juge ; avant, les kappas étaient de 0,50, 0,00 et 0,25. Avec 6 réponses fausses, ces écarts sont des
   indices, pas des preuves.

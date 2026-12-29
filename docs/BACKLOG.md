@@ -2,6 +2,14 @@
 
 Points différés, pas encore traités. Chacun dit ce qu'on a constaté et la piste envisagée.
 
+## Priorité
+
+- **Corriger l'exemple de la docstring de `rechercher_pieces`, puis remesurer sans et avec réflexion sur de nouvelles demandes.** L'exemple donne
+  « brique plate 2x4 » -> `plate 2x4` : pour une brique 2x4, l'agent cherche parfois `plate 2x4` et trouve 3020, une plaque. Le numéro vient d'un outil,
+  donc le contrôle de provenance l'accepte. Avec réflexion, 8 des 13 échecs sur les 50 demandes viennent d'une recherche `plate` pour une tuile, une brique ou
+  une clôture (`rapports/r1.md`) : le lien avec l'exemple est probable, pas prouvé. Piste : retirer l'exemple, ou en prendre un sans ambiguïté. Les 50
+  demandes actuelles ne peuvent plus servir de mesure, car leurs échecs ont été lus. Fixer le seuil de temps avant de mesurer (`docs/decision_reflexion.md`).
+
 ## Données et qualité des spécifications
 
 - **Normalisation des couleurs vers le catalogue.** Le modèle écrit des noms libres (« gris foncé »), alors que
@@ -40,9 +48,10 @@ Points différés, pas encore traités. Chacun dit ce qu'on a constaté et la pi
 - **Le contrôle de provenance connaît les outils par leur nom.** `provenance.py` liste en dur les arguments à vérifier : un outil renommé ou ajouté
   n'est plus contrôlé, sans aucune erreur. Piste : l'outil déclare lui-même quels paramètres exigent une source (type annoté, ou métadonnée du
   schéma par MCP), et le client applique la règle à ces paramètres.
-- **L'exemple de `rechercher_pieces` fuit aussi.** Sa docstring donne « brique plate 2x4 » -> `plate 2x4` : pour une brique 2x4, l'agent cherche
-  parfois `plate 2x4` et trouve 3020, une plaque. Le numéro a une source, donc le contrôle de provenance l'accepte.
-  Piste : retirer cet exemple, ou en prendre un sans ambiguïté, puis remesurer (`scripts.mesurer_provenance`).
+- **Activer la réflexion par défaut dans l'agent.** Décision retenue dans `docs/decision_reflexion.md`, à confirmer sur de nouvelles demandes avec un seuil de
+  temps fixé avant la mesure. `OllamaChat` garde `reflexion=False` pour l'instant.
+- **Une pièce inconnue remplacée sans prévenir** (demande 48, avec réflexion). `88888x` n'existe pas : l'agent la cherche, prend la 4201 dans les résultats et
+  l'ajoute au total. Le contrôle de provenance l'accepte, car le numéro vient d'un outil.
 - **Embellissement des réponses après un appel d'outil.** Le modèle reformule ou enjolive le résultat de l'outil.
   Piste : consigne dans le prompt système pour s'en tenir aux données renvoyées.
 - **Appel d'outil inutile malgré la docstring.** Avec `llama3.2:3b`, une question générale (« Explique-moi ce
@@ -92,13 +101,13 @@ Points différés, pas encore traités. Chacun dit ce qu'on a constaté et la pi
 
 ## Évaluation
 
-- **Le code de `evaluer_agent` note trop large.** Sur 15 réponses annotées à l'aveugle, il ne repère qu'une mauvaise réponse sur 6 (note de la fiche 5
-  corrigée après lecture du juge). Il ignore un calcul de tête, une vérification annoncée mais jamais faite, une mauvaise pièce dans une liste, un détail
-  faux. Piste : compter comme échec un outil attendu qui manque (pas un appel en trop), et un numéro cité hors de la liste acceptée. Les scores
-  changeront : recalculer aussi les anciens.
-- **Part de réponses fausses parmi celles que le code accepte : inconnue.** Les 30 fiches de `annotations_juge.jsonl` ont été choisies à la main, en partie
-  parce qu'un désaccord avec le code était attendu : le rappel mesuré (1 sur 6) ne se généralise pas. Piste : tirer au hasard des réponses que le code
-  accepte, les relire à la main avec la consigne de `scripts/annoter.py`, et donner la part de fausses avec son intervalle.
+- **Le code de `evaluer_agent` accepte encore des réponses fausses.** Trois règles ont été ajoutées (outil attendu jamais appelé, pièce qui ne convient pas,
+  total qui ne vient pas de `compter_pieces`). Sur 15 réponses acceptées tirées au hasard, 6 étaient fausses ; il en reste 4 sur 13 [13 % ; 58 %], toutes des
+  phrases libres (description ou usage inventés). La deuxième lecture des 15 fiches n'était plus à l'aveugle : 1 seule était notée fausse à la
+  première, 5 notes ont changé après comparaison avec la consigne, dont 2 tranchées par un second relecteur. Piste : refuser une réponse qui décrit une pièce sans aucun appel d'outil, à vérifier sur de nouvelles fiches.
+- **Réponses avec réflexion jamais relues.** Le taux d'erreurs acceptées par le code n'est connu que sans réflexion. Piste : même tirage sur un passage avec.
+- **L'exception « autre / voisine » est grossière.** Aucun numéro n'est contrôlé après le premier de ces mots dans la réponse. Piste : à revoir si une
+  mauvaise pièce passe par là.
 - **Le juge LLM accuse trop** (`scripts.juger`, `qwen3.5:4b`, mêmes 15 réponses). Avec le résultat attendu : 6 fausses sur 6 repérées, 3 bonnes sur 9
   refusées, kappa 0,62. Sans : 4 sur 6, 5 sur 9 refusées, kappa 0,10. L'unique révision du prompt a fait passer les fausses alarmes de 0 à 3 sur les 5
   bonnes réponses d'ajustement. Piste : retravailler le prompt, puis mesurer sur de nouvelles fiches annotées : celles-ci ont servi.
@@ -108,11 +117,15 @@ Points différés, pas encore traités. Chacun dit ce qu'on a constaté et la pi
 - **Une longue série d'appels à Ollama sature la RAM.** llama-server garde chaque prompt en mémoire (environ 200 Mo par fiche avec `gemma3:4b`, jusqu'à
   8 Go) : Ollama a été tué plusieurs fois, et la machine s'est figée. `tester_biais` décharge le modèle tous les 5 appels ; `juger` ne le fait pas encore.
   Piste : le même déchargement dans `juger`, ou réduire ce cache dans la configuration d'Ollama.
-- **L'agent n'est pas reproductible, même à température 0.** Mêmes demandes, même code et même modèle : 16/20 sur cinq passages, puis 13/20 le
-  28 décembre au soir. Ollama choisit la taille des lots de lecture du prompt selon la mémoire GPU libre au chargement : 1024 pour les deux passages
-  vérifiés parmi les cinq, 512 ce soir-là. Forcer 1024 redonne les anciennes réponses (7 premiers appels sur 7) ; forcer 512 ne redonne pas celles
-  du soir (1 sur 7), donc une autre cause reste possible. Piste : fixer `num_batch` dans `OllamaChat`, puis mesurer l'écart entre plusieurs chargements
-  du modèle. D'ici là, ne comparer que des passages faits à la suite, sur le même chargement.
+- **Cause exacte du 13/20 du 28 décembre au soir : inconnue.** Ollama choisissait `num_batch` et la répartition GPU/processeur à chaque chargement, et les
+  deux changent les réponses à température 0 (`scripts.tester_stabilite`). `num_batch` valait 512 ce soir-là, contre 1024 pour les deux passages à 16/20 vérifiés, mais
+  forcer 512 n'a redonné qu'une réponse sur 7 : il y a une autre cause, peut-être la répartition, qui n'a pas été relevée. Le banc fixe et enregistre
+  maintenant ces réglages ; dans l'usage normal (`scripts.try_agent`), ils restent libres.
+- **Tout ce qui peut changer le score n'est pas dans les paramètres MLflow.** L'empreinte des règles de notation n'est que dans le rapport ; la version des
+  demandes, du catalogue Postgres et du modèle d'embedding n'est enregistrée nulle part. Piste : les ajouter à `NOM.reglages.json`, dont viennent les paramètres.
+- **Les passages relus par `scripts.rapport` et `scripts.verifier_notation` ne sont pas dans le dépôt.** Ils sont dans `.cache/agent/` (`c_p1`, `c_p2`,
+  `c_p3`, `b_*`) : sans eux, les deux commandes échouent. Piste : versionner ces passages, ou ne garder que les réponses des fiches.
+- **Runs MLflow créés par l'API HTTP** (`scripts/rapport.py`), car `mlflow-tracing` ne sait pas en créer. Piste : `mlflow-skinny`, si les besoins grandissent.
 - **Résultats holdout de v4.** Les cas 6 et 8 de `cases.jsonl` ne tournent qu'avec `--holdout`
   (`.venv/bin/python -m scripts.benchmark --holdout`) : à lancer une fois le prompt figé.
 - **Comparaison d'un second modèle.** Le banc accepte `--modele` : lancer v4 avec un autre modèle local et
