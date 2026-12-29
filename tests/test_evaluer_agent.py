@@ -171,6 +171,7 @@ def test_les_reglages_identifient_ollama_et_le_modele_exact(monkeypatch):
         evaluer_agent.ollama, "list", lambda: SimpleNamespace(models=modeles)
     )
     monkeypatch.setattr(evaluer_agent, "version_ollama", lambda: "0.41.0")
+    monkeypatch.setattr(evaluer_agent, "version_du_code", lambda: "abc1234")
 
     reglages = decrire_reglages(OllamaChat("m", options={"num_batch": 512}), None)
 
