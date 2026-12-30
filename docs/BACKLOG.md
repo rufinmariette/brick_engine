@@ -91,6 +91,7 @@ Points différés, pas encore traités. Chacun dit ce qu'on a constaté et la pi
   prend 2 ms avec un faux modèle. Piste : plusieurs passages alternés, avec et sans traces, dans un ordre tiré au sort.
 - **Le span de `rechercher_pieces` ne sépare pas l'encodage de la requête et le SQL.** 370 ms en médiane, presque tout le temps des outils.
   Piste : un span pour chacun, sans que `outils.py` importe MLflow.
+  Les logs d'Ollama donnent 8 ms pour l'encodage : l'essentiel serait le SQL (recherche exacte), à confirmer.
 - **À faire avant d'ouvrir l'agent à d'autres utilisateurs.** Rien n'est masqué ni supprimé aujourd'hui dans MLflow :
   - Données personnelles : question recopiée dans chaque span modèle. Piste : règles (e-mail, téléphone, clé) avant l'envoi, avec
     `mlflow.tracing.configure(span_processors=...)`. Les reformulations du modèle y échappent.
@@ -143,13 +144,26 @@ Points différés, pas encore traités. Chacun dit ce qu'on a constaté et la pi
   `experimentation/` n'y sont copiés. Piste : les déplacer dans des groupes distincts (`bench`, `experimentation`).
 - **Vulnérabilités de l'image de base.** Docker Scout signale des vulnérabilités « high » dans
   `python:3.11-slim-bookworm`. Piste : `docker scout cves lego-engine:dev`, puis une base plus récente ou plus réduite.
-- **Ollama exposé sur 0.0.0.0.** Le prérequis du README le rend joignable depuis tout le réseau.
-  Piste : `OLLAMA_HOST` sur l'adresse du pont Docker (`docker0`, souvent `172.17.0.1`), seule utile aux conteneurs.
-- **Pas de healthcheck sur `db`.** `app` peut démarrer avant que Postgres accepte les connexions.
-  Piste : `healthcheck` avec `pg_isready` sur `db`, et `depends_on: db: condition: service_healthy` sur `app`.
 - **Publier l'image sur ghcr.io (CD, module 6).** La CI construit l'image mais ne la pousse nulle part.
   Piste : job de publication sur `main`, avec `packages: write` limité à ce job (le reste du workflow garde
   `contents: read`).
+
+## API
+
+- **Une demande abandonnée par le client continue.** L'agent finit son travail pour personne, au plus jusqu'à `LEGO_DELAI_MAX` (constaté : 6 s et 3 appels au
+  modèle après la coupure). Piste : surveiller `request.is_disconnected()` dans une route `async def`, et avancer l'échéance du modèle.
+- **Le délai maximal ne couvre pas les outils.** Il coupe l'appel au modèle et l'attente, pas une requête SQL ni un encodage bloqués. Piste :
+  `statement_timeout` sur la connexion Postgres, et un client Ollama avec délai dans `OllamaEncodeur`.
+- **`/pret` ne vérifie pas que les modèles sont installés.** Un modèle absent d'Ollama donne « prêt », puis 503 à chaque question. Piste : chercher les deux
+  noms dans la liste renvoyée par Ollama.
+- **La première question après 5 min sans activité est lente.** Ollama décharge le modèle ; le recharger a pris une dizaine de secondes. Piste : régler
+  `keep_alive`, au prix de la mémoire occupée.
+- **La limite est réglée pour l'agent sans réflexion.** Avec 12 places et environ 4 s par demande, la dernière finit vers 48 s. La réflexion multiplie le temps par
+  2,6 : la dernière dépasserait 60 s et recevrait un 504. Piste : réduire `LEGO_EN_ATTENTE` à 3 ou 4 si elle est activée, puis mesurer avec `scripts.mesurer_charge`.
+- **Paliers 1 et 2 à remesurer après la limite, avec plusieurs passages.** Seuls 4 et 8 clients l'ont été, une fois chacun : médiane de 13,4 à 14,2 s et de 18,3 à
+  15,0 s. Piste : `scripts.mesurer_charge` avec les quatre paliers, au moins trois fois, en changeant leur ordre.
+- **Traçage de l'API.** Non inclus. S'il devient utile : le mettre dans l'image, activé par un réglage, sans que l'API dépende de MLflow (arrêté, les demandes
+  aboutissent sans trace). À faire avant : le masquage et la durée de conservation (voir « Traçage »).
 
 ## Indexation et embeddings
 

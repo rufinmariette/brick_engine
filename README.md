@@ -111,6 +111,62 @@ Pour chaque question, le script affiche une ligne par message (rôle, outil, con
 puis la réponse, ou la raison de l'arrêt et la réponse partielle s'il y en a une. `--modele` choisit un autre modèle.
 Les points différés sont dans `docs/BACKLOG.md`.
 
+## API
+
+`lego_engine.api` expose l'agent par HTTP, sur <http://127.0.0.1:8000> (documentation interactive : `/docs`).
+
+Prérequis : `.env` renseigné, Ollama lancé avec `qwen3.5:4b` et `nomic-embed-text`, les tables `pieces_nomic_nomcat_base` et `catalogue` créées (voir
+« Recherche de pièces »). Une commande démarre ensuite Postgres et l'API :
+
+```bash
+docker compose up -d --build --wait
+curl -s localhost:8000/questions -H 'Content-Type: application/json' -d '{"question": "Quel est le numéro de la plaque 1x4 ?"}'
+# {"id":"a1e3…","reponse":"Le numéro de la plaque plate standard 1x4 est **3710**. […]","complete":true}
+```
+
+Sans conteneur pour l'API, avec Postgres déjà lancé :
+
+```bash
+set -a; source .env; set +a
+.venv/bin/python -m lego_engine.api
+```
+
+La question fait 1 à 1000 caractères. La réponse contient `id`, `reponse` et `complete`. Une erreur contient `id`, `erreur` et `message` ; le détail technique est
+dans les logs, avec le même `id`. La question n'y est pas écrite, mais une erreur peut citer les arguments d'un outil, donc des mots de la question.
+
+| Issue | Code | `erreur` | Réessayer |
+|---|---|---|---|
+| Réponse complète | 200, `complete: true` | | |
+| Étapes épuisées : conclusion partielle, sans contrôle de provenance | 200, `complete: false` | | non |
+| Question vide ou trop longue | 422 | format de FastAPI | non |
+| Le modèle se trompe deux fois de suite, ou répète trois fois un appel | 502 | `agent_arrete` | non |
+| Ollama ou Postgres en panne | 503 | `service_indisponible` | oui |
+| Trop de demandes | 503 et `Retry-After` | `surcharge` | oui |
+| Délai dépassé, attente comprise | 504 | `delai_depasse` | oui |
+| Bug | 500 | `erreur_interne` | non |
+
+- `GET /vivant` : le processus répond. `GET /pret` : Postgres et Ollama répondent aussi (503 sinon).
+- L'API démarre même si Postgres ou Ollama est arrêté, et se rétablit seule à leur retour.
+
+| Variable | Défaut | Rôle |
+|---|---|---|
+| `POSTGRES_PASSWORD` | obligatoire | mot de passe de la base |
+| `POSTGRES_HOST` | `localhost` | adresse de Postgres |
+| `OLLAMA_HOST` | `127.0.0.1:11434` | adresse d'Ollama, lue par sa bibliothèque |
+| `LEGO_API_HOST` | `127.0.0.1` | adresse d'écoute de l'API ; le port est toujours 8000 |
+| `LEGO_MODELE` | `qwen3.5:4b` | modèle de l'agent |
+| `LEGO_REFLEXION` | désactivée | `1` pour l'activer ; réduire alors `LEGO_EN_ATTENTE` (`docs/BACKLOG.md`) |
+| `LEGO_EN_COURS`, `LEGO_EN_ATTENTE` | 2 et 10 | au-delà, refus immédiat ; la somme doit rester sous 40 |
+| `LEGO_DELAI_MAX` | 60 | secondes par demande, attente comprise |
+
+Avec Docker, une variable `LEGO_*` n'atteint le conteneur que si elle est ajoutée à `environment` du service `api`, dans `compose.yaml`.
+
+Ollama traite un appel à la fois : la limite n'augmente pas le débit (environ 16 demandes par minute), elle borne l'attente. Mesurer, avec l'API lancée :
+
+```bash
+.venv/bin/python -m scripts.mesurer_charge    # 1, 2, 4 puis 8 clients
+```
+
 ## Données et serveur MCP
 
 Ingestion du catalogue Rebrickable dans `data/lego.duckdb` : `.venv/bin/python -m lego_engine.ingest`.
@@ -374,39 +430,25 @@ docker run --rm -v "$PWD/data:/app/data:ro" lego-engine:dev \
 # Le serveur MCP a aussi besoin de Postgres et d'Ollama : le lancer sur l'hôte (voir CLAUDE.md)
 ```
 
-Compose lance `db` (Postgres + pgvector), `mlflow` (traces de l'agent) et `app`. Le mot de passe de la base est lu dans `.env` :
-`cp .env.example .env`, puis renseigner `POSTGRES_PASSWORD`.
+Compose lance `db` (Postgres + pgvector), `api` (l'agent par HTTP) et `mlflow` (traces des scripts, dont l'API n'a pas besoin). Le mot de passe de la
+base est lu dans `.env` : `cp .env.example .env`, puis renseigner `POSTGRES_PASSWORD`.
 
 ```bash
-docker compose up -d     # démarre (construit l'image si besoin)
-docker compose down      # arrête et supprime les conteneurs ; les volumes sont gardés
-docker compose down -v   # supprime aussi les volumes : la base et les traces sont perdues
+docker compose up -d --build --wait    # construit l'image, démarre, attend que db et api soient en bonne santé
+docker compose down                    # arrête et supprime les conteneurs ; les volumes sont gardés
+docker compose down -v                 # supprime aussi les volumes : la base et les traces sont perdues
 ```
 
-**Prérequis Ollama.** Ollama tourne sur l'hôte ; le conteneur `app` le joint via `host.docker.internal`.
-Par défaut Ollama n'écoute que sur `127.0.0.1`, injoignable depuis un conteneur. Pour qu'il écoute partout :
-
-```bash
-sudo systemctl edit ollama
-# ajouter :
-#   [Service]
-#   Environment="OLLAMA_HOST=0.0.0.0"
-sudo systemctl restart ollama
-```
-
-Ollama est alors joignable depuis tout le réseau, sans authentification. Pour revenir à la configuration d'origine :
-
-```bash
-sudo systemctl revert ollama
-sudo systemctl restart ollama
-```
+**Ollama** tourne sur l'hôte et n'écoute que sur `127.0.0.1`. Le conteneur `api` partage le réseau de l'hôte (`network_mode: host`) pour le joindre là : rien à
+changer dans Ollama, qui reste invisible du réseau. En contrepartie, ce conteneur voit tous les ports locaux de l'hôte. Ne fonctionne que si Docker tourne
+directement sous Linux (ou dans WSL).
 
 ## CI
 
 GitHub Actions (`.github/workflows/ci.yml`), à chaque push sur `main` et sur chaque pull request :
 
 - **vérifie** : le lockfile à jour, `ruff check`, `ruff format --check`, `mypy`, les tests hors-ligne, puis la
-  construction de l'image Docker (sans `uv` dedans, avec `lego_engine` importable) ;
+  construction de l'image Docker (sans `uv` dedans, avec `lego_engine.api` importable, et un utilisateur non-root) ;
 - **ne vérifie pas** : les tests `integration` et le benchmark (pas d'Ollama en CI), le corps des fonctions non
   annotées, les vulnérabilités de l'image, `compose.yaml` et la base Postgres, le vrai catalogue `data/`.
 
