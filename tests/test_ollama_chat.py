@@ -4,6 +4,8 @@ Les conversions se testent avec de vrais objets ollama (ChatResponse, Message), 
 fait échouer ces tests si la bibliothèque change de forme.
 """
 
+import socket
+import time
 from unittest.mock import create_autospec
 
 import ollama
@@ -104,6 +106,29 @@ def test_token_counts_come_from_ollama():
     )
     traduite = _depuis_ollama(reponse)
     assert (traduite.tokens_lus, traduite.tokens_produits) == (900, 40)
+
+
+def test_the_deadline_cuts_a_call_that_takes_too_long(monkeypatch):
+    """Un serveur qui accepte la connexion et ne répond jamais : TimeoutError à l'échéance, puis connexion coupée."""
+    with socket.create_server(("127.0.0.1", 0)) as serveur:
+        monkeypatch.setenv("OLLAMA_HOST", f"127.0.0.1:{serveur.getsockname()[1]}")
+        debut = time.monotonic()
+        with pytest.raises(TimeoutError):
+            OllamaChat(echeance=debut + 0.2).repondre([], temperature=0)
+        assert time.monotonic() - debut < 2
+        connexion, _ = serveur.accept()
+        connexion.settimeout(2)
+        while connexion.recv(4096):  # recv renvoie b"" quand le client a coupé
+            pass
+        connexion.close()
+
+
+def test_no_call_once_the_deadline_has_passed(monkeypatch):
+    client = create_autospec(ollama.Client)
+    monkeypatch.setattr(ollama, "Client", client)
+    with pytest.raises(TimeoutError):
+        OllamaChat(echeance=time.monotonic() - 1).repondre([], temperature=0)
+    client.assert_not_called()
 
 
 def test_every_setting_reaches_ollama_under_its_own_name(monkeypatch):

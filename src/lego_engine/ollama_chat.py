@@ -1,8 +1,10 @@
 """Adaptateur Ollama : le seul module qui connaît la forme des objets de la bibliothèque ollama."""
 
+import time
 from collections.abc import Callable, Sequence
 from typing import Any
 
+import httpx
 import ollama
 
 from lego_engine.llm import AppelOutil, Message, Reponse
@@ -53,17 +55,20 @@ class OllamaChat:
         reflexion: bool | None = False,
         num_ctx: int = 8192,
         options: dict[str, Any] | None = None,
+        echeance: float | None = None,
     ) -> None:
         """reflexion : le modèle écrit un brouillon avant de répondre. None garde le réglage d'Ollama pour ce modèle.
 
         num_ctx : taille de la fenêtre en tokens, prompt et réponse compris. Au-delà, Ollama retire sans erreur
         les premiers messages, donc la question.
         options : autres réglages d'Ollama (num_batch, num_gpu, seed…). Il choisit lui-même ceux qui manquent.
+        echeance : heure limite (time.monotonic()) commune à tous les appels ; au-delà, TimeoutError. None : pas de limite.
         """
         self.modele = modele
         self.reflexion = reflexion
         self.num_ctx = num_ctx
         self.options = options or {}
+        self.echeance = echeance
 
     def repondre(
         self,
@@ -73,16 +78,25 @@ class OllamaChat:
         outils: Sequence[Callable[..., Any]] = (),
         schema: dict[str, Any] | None = None,
     ) -> Reponse:
-        reponse = ollama.chat(
-            self.modele,
-            messages=[_vers_ollama(message) for message in messages],
-            tools=traduire_outils(outils),
-            think=self.reflexion,
-            format=schema,
-            options={
+        arguments: dict[str, Any] = {
+            "messages": [_vers_ollama(message) for message in messages],
+            "tools": traduire_outils(outils),
+            "think": self.reflexion,
+            "format": schema,
+            "options": {
                 "temperature": temperature,
                 "num_ctx": self.num_ctx,
                 **self.options,
             },
-        )
-        return _depuis_ollama(reponse)
+        }
+        if self.echeance is None:
+            return _depuis_ollama(ollama.chat(self.modele, **arguments))
+        restant = self.echeance - time.monotonic()
+        if restant <= 0:
+            raise TimeoutError("délai dépassé avant l'appel au modèle")
+        try:
+            # Au bout du délai, le client coupe la connexion, et Ollama arrête alors son calcul.
+            with ollama.Client(timeout=restant) as client:
+                return _depuis_ollama(client.chat(self.modele, **arguments))
+        except httpx.TimeoutException as e:
+            raise TimeoutError("délai dépassé pendant l'appel au modèle") from e
