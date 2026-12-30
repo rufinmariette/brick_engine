@@ -7,6 +7,11 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data
     ports: [127.0.0.1:5432:5432]
+    healthcheck:
+      test: [CMD, pg_isready, -U, postgres]
+      interval: 5s
+      timeout: 3s
+      retries: 5
 
   # Traces de l'agent : interface sur http://localhost:5000. Même version que mlflow-tracing dans pyproject.toml.
   mlflow:
@@ -22,17 +27,27 @@ services:
       - mlflow_data:/mlflow
     ports: [127.0.0.1:5000:5000]
 
-  app:
+  # L'agent par HTTP, sur http://127.0.0.1:8000.
+  api:
     image: lego-engine:dev
     build: .
+    # Réseau de la machine : Ollama n'y écoute que sur 127.0.0.1, injoignable depuis le réseau d'un conteneur.
+    # `ports` serait ignoré : c'est l'API qui n'écoute que sur 127.0.0.1 (LEGO_API_HOST).
+    network_mode: host
     environment:
-      # Ollama tourne sur l'hôte, pas dans compose.
-      OLLAMA_HOST: http://host.docker.internal:11434
-    extra_hosts:
-      # Nécessaire sous Linux : host.docker.internal n'y existe pas par défaut.
-      - "host.docker.internal:host-gateway"
-    volumes:
-      - ./data:/app/data:ro
+      POSTGRES_HOST: 127.0.0.1
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      LEGO_API_HOST: 127.0.0.1
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      # /vivant et non /pret : un orchestrateur redémarre un conteneur malsain, ce qui ne réparerait pas Postgres.
+      test: [CMD, python, -c, "import urllib.request as r; r.urlopen('http://127.0.0.1:8000/vivant', timeout=2)"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
 
 volumes:
   pgdata:

@@ -20,3 +20,6 @@ ENV PYTHONPATH="/app/src"
 # Utilisateur non-root ; uid 1000 pour lire les volumes montés depuis l'hôte.
 RUN adduser myuser --disabled-password --gecos "" --uid 1000
 USER myuser
+
+# POSTGRES_PASSWORD est fourni au démarrage (compose.yaml), jamais dans l'image.
+CMD ["python", "-m", "lego_engine.api"]

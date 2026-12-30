@@ -124,7 +124,7 @@ def main() -> None:
     parser.add_argument("--sans-variantes", action="store_true")
     parser.add_argument("--avec-categorie", action="store_true")
     args = parser.parse_args()
-    # Hôte "localhost" depuis l'hôte (le port 5432 doit être publié dans compose.yaml), "db" depuis le conteneur app.
+    # "localhost" : le script tourne sur l'hôte, où compose.yaml publie le port 5432.
     hote = os.environ.get("POSTGRES_HOST", "localhost")
     mot_de_passe = os.environ["POSTGRES_PASSWORD"]
     encodeur = OllamaEncodeur(MODELE, PREFIXE_DOCUMENT, PREFIXE_REQUETE, DIMENSION)
