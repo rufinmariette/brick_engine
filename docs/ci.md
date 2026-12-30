@@ -22,14 +22,15 @@ Lancé seulement si `inspect` passe (`needs: inspect`).
 
 - construit l'image `lego-engine:dev` ;
 - vérifie que `uv` n'est pas dans l'image finale (il ne sert qu'à l'étape builder) ;
-- vérifie que le paquet `lego_engine` s'importe dans l'image.
+- vérifie que `lego_engine.api` s'importe dans l'image, donc que les dépendances de l'API y sont ;
+- vérifie que l'image ne tourne pas en root.
 
 ## Ce que la CI ne vérifie pas
 
 - les tests `integration` et le benchmark : ils demandent Ollama et un modèle, absents de la CI ;
 - le corps des fonctions non annotées : mypy ne les vérifie pas sans `check_untyped_defs` ;
 - les vulnérabilités de l'image (pas de scan) ;
-- `compose.yaml` : aucun service (`db`, `mlflow`, `app`) n'est démarré ;
+- `compose.yaml` : aucun service (`db`, `mlflow`, `api`) n'est démarré ;
 - l'accès au vrai catalogue : `data/` n'est ni dans le dépôt ni dans l'image ;
 - la publication de l'image : rien n'est poussé vers un registre.
 
