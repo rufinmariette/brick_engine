@@ -15,6 +15,7 @@ n'a pas. Puis :
 | `uv run ruff format --check` | le formatage, sans rien réécrire |
 | `uv run mypy` | les types de `src`, `scripts`, `experimentation` et `tests` |
 | `uv run pytest` | les tests hors-ligne : ceux marqués `integration` sont exclus par `addopts` |
+| `uv run python -m scripts.controler_regression` | l'agent n'a pas reculé, d'après les passages commités dans `evaluation/` |
 
 ## Job `docker`
 
@@ -27,7 +28,8 @@ Lancé seulement si `inspect` passe (`needs: inspect`).
 
 ## Ce que la CI ne vérifie pas
 
-- les tests `integration` et le benchmark : ils demandent Ollama et un modèle, absents de la CI ;
+- que les passages de `evaluation/` viennent vraiment du modèle, ni le contenu de Postgres au moment de la mesure ;
+- les tests `integration` et le benchmark : ils demandent Ollama et un modèle, ou la base Postgres, absents de la CI ;
 - le corps des fonctions non annotées : mypy ne les vérifie pas sans `check_untyped_defs` ;
 - les vulnérabilités de l'image (pas de scan) ;
 - `compose.yaml` : aucun service (`db`, `mlflow`, `api`) n'est démarré ;
@@ -40,7 +42,7 @@ Ces points sont suivis dans `docs/BACKLOG.md`.
 
 ```bash
 uv sync --locked --group langgraph --group tracing
-uv run ruff check && uv run ruff format --check && uv run mypy && uv run pytest
+uv run ruff check && uv run ruff format --check && uv run mypy && uv run pytest && uv run python -m scripts.controler_regression
 docker build -t lego-engine:dev .
 ```
 

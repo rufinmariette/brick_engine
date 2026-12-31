@@ -24,6 +24,8 @@ jobs:
       - run: uv run mypy
       # Tests hors-ligne : addopts (pyproject.toml) exclut les tests marqués integration.
       - run: uv run pytest
+      # Lit les passages commités dans evaluation/ : l'agent lui-même ne tourne pas ici.
+      - run: uv run python -m scripts.controler_regression
   docker:
     runs-on: ubuntu-latest
     needs: inspect

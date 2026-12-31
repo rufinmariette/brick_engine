@@ -19,6 +19,7 @@ Les conversations sont écrites dans .cache/agent/NOM.json, et les réglages du 
 """
 
 import argparse
+import hashlib
 import json
 import random
 import re
@@ -43,6 +44,22 @@ from scripts.tester_biais import ram_disponible_mo
 
 DEMANDES = Path("tests/fixtures/demandes_agent.jsonl")
 SORTIE = Path(".cache/agent")
+# Tout ce qui décide d'une réponse ou de sa note : modifier un de ces fichiers rend une mesure périmée.
+# Le contenu de Postgres n'y est pas. server.py non plus : l'évaluation n'y prend que la connexion.
+FICHIERS_EVALUES = [
+    Path("src/lego_engine/agent.py"),
+    Path("src/lego_engine/dimensions.py"),
+    Path("src/lego_engine/llm.py"),
+    Path("src/lego_engine/ollama_chat.py"),
+    Path("src/lego_engine/ollama_encodeur.py"),
+    Path("src/lego_engine/outils.py"),
+    Path("src/lego_engine/provenance.py"),
+    Path("src/lego_engine/recherche.py"),
+    DEMANDES,
+    DEMANDES.with_name("demandes_agent_ecart.jsonl"),
+    Path("scripts/evaluer_agent.py"),
+    Path("scripts/mesurer_provenance.py"),
+]
 # Laissés libres, num_batch et la répartition GPU/processeur dépendent de la mémoire GPU au chargement, et changent les
 # réponses même à température 0 (scripts.tester_stabilite). num_gpu 99 : toutes les couches sur le GPU.
 REGLAGES = {"num_batch": 1024, "num_gpu": 99, "seed": 0}
@@ -124,9 +141,9 @@ def noter(
     }
 
 
-def relire(nom: str) -> list[dict[str, Any]]:
-    """Un passage enregistré dans .cache/agent, noté à nouveau avec les règles actuelles."""
-    lignes = json.loads((SORTIE / f"{nom}.json").read_text(encoding="utf-8"))
+def relire(nom: str, dossier: Path = SORTIE) -> list[dict[str, Any]]:
+    """Un passage enregistré, noté à nouveau avec les règles actuelles."""
+    lignes = json.loads((dossier / f"{nom}.json").read_text(encoding="utf-8"))
     for ligne in lignes:
         for message in ligne["messages"]:
             if "appels" in message:
@@ -151,6 +168,12 @@ def version_du_code() -> str:
     return subprocess.check_output(commande, text=True).strip()
 
 
+def empreinte_code() -> str:
+    """Change dès qu'un des FICHIERS_EVALUES change, même d'un commentaire."""
+    contenu = b"".join(fichier.read_bytes() for fichier in FICHIERS_EVALUES)
+    return hashlib.sha256(contenu).hexdigest()[:12]
+
+
 def version_ollama() -> str:
     """La version du serveur. S'il diffère du client, `ollama --version` affiche celle du client sur une autre ligne."""
     sortie = subprocess.check_output(["ollama", "--version"], text=True)
@@ -161,6 +184,7 @@ def decrire_reglages(modele: OllamaChat, melange: int | None) -> dict[str, Any]:
     """Tout ce qui peut changer les réponses d'un passage, pour expliquer plus tard un écart entre deux scores."""
     return {
         "version": version_du_code(),
+        "empreinte_code": empreinte_code(),
         "ollama": version_ollama(),
         "modele": modele.modele,
         # Un même nom de modèle peut désigner d'autres poids après un `ollama pull`.

@@ -1,0 +1,15 @@
+{
+ "version": "80a43fe-dirty",
+ "empreinte_code": "fda8cd556d79",
+ "ollama": "0.40.25",
+ "modele": "qwen3.5:4b",
+ "empreinte": "d8b0f5e9760cd1682034f292d7ef72ec46f432149be0df7574bf2d6e92e38c04",
+ "reflexion": false,
+ "temperature": 0,
+ "num_ctx": 8192,
+ "num_batch": 1024,
+ "num_gpu": 99,
+ "seed": 0,
+ "demandes_par_chargement": 10,
+ "melange": null
+}
