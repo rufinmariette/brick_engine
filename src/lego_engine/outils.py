@@ -48,8 +48,10 @@ class OutilsCatalogue:
         if not pieces:
             return "Aucune pièce trouvée."
         # Une ligne par pièce plutôt que du JSON, qui répète les clés : le modèle relit ce texte à chaque étape.
+        # split() puis join() retirent les sauts de ligne : un nom ne peut pas imiter une ligne « numéro | nom ».
         return "\n".join(
-            f"{p['part_num']} | {p['nom']} | {p['categorie']}" for p in pieces
+            " ".join(f"{p['part_num']} | {p['nom']} | {p['categorie']}".split())
+            for p in pieces
         )
 
     def compter_pieces(self, pieces: list[dict[str, Any]]) -> int:

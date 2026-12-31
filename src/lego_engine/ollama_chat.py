@@ -54,6 +54,7 @@ class OllamaChat:
         modele: str = MODELE_PAR_DEFAUT,
         reflexion: bool | None = False,
         num_ctx: int = 8192,
+        max_tokens: int = 1024,
         options: dict[str, Any] | None = None,
         echeance: float | None = None,
     ) -> None:
@@ -61,12 +62,15 @@ class OllamaChat:
 
         num_ctx : taille de la fenêtre en tokens, prompt et réponse compris. Au-delà, Ollama retire sans erreur
         les premiers messages, donc la question.
+        max_tokens : tokens produits au plus par appel ; au-delà, Ollama coupe la réponse sans erreur. Sur les 50 demandes
+        d'évaluation, le maximum est de 299 sans réflexion et de 839 avec.
         options : autres réglages d'Ollama (num_batch, num_gpu, seed…). Il choisit lui-même ceux qui manquent.
         echeance : heure limite (time.monotonic()) commune à tous les appels ; au-delà, TimeoutError. None : pas de limite.
         """
         self.modele = modele
         self.reflexion = reflexion
         self.num_ctx = num_ctx
+        self.max_tokens = max_tokens
         self.options = options or {}
         self.echeance = echeance
 
@@ -86,6 +90,7 @@ class OllamaChat:
             "options": {
                 "temperature": temperature,
                 "num_ctx": self.num_ctx,
+                "num_predict": self.max_tokens,
                 **self.options,
             },
         }

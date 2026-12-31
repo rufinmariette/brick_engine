@@ -17,12 +17,17 @@ def a_une_source(numero: str, messages: list[Message]) -> bool:
     """Vrai si le numéro figure, en mot entier, dans la question ou dans un vrai résultat d'outil.
 
     Un message marqué `alerte` vient de notre code et peut citer un numéro refusé : il ne prouve rien.
+    Dans un résultat de recherche, seule la première colonne compte : le nom est un texte libre, qui peut contenir
+    un numéro glissé là pour tromper l'agent.
     """
     # Un point suivi d'un caractère fait partie du numéro (14728c21.6) ; sinon il termine la phrase.
     mot_entier = re.compile(rf"(?<![\w.]){re.escape(numero)}(?!\w|\.\w)")
     for message in messages:
         if message["role"] in ["user", "tool"] and not message.get("alerte"):
-            if mot_entier.search(message["content"]):
+            texte = message["content"]
+            if message.get("tool_name") == "rechercher_pieces":
+                texte = "\n".join(ligne.split(" | ")[0] for ligne in texte.splitlines())
+            if mot_entier.search(texte):
                 return True
     return False
 
