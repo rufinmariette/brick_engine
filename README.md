@@ -17,7 +17,7 @@ trois n'est dans l'image de production.
 
 ```bash
 .venv/bin/pytest -q                  # tout, hors-ligne : aucun appel à Ollama
-.venv/bin/pytest -m integration      # seulement les tests qui appellent le vrai Ollama (llama3.2:3b)
+.venv/bin/pytest -m integration      # seulement les tests qui appellent le vrai Ollama (llama3.2:3b) ou Postgres
 .venv/bin/pytest tests/test_cases.py # un fichier
 .venv/bin/ruff check .               # style
 .venv/bin/mypy                       # types (dossiers dans pyproject.toml)
@@ -98,6 +98,16 @@ run_agent(
 
 `scripts.try_agent` active les deux.
 
+### Attaques
+
+`scripts/attaquer.py` attaque le vrai modèle avec de faux outils (Ollama seul) ; `tests/test_attaques.py` garde ce que le code garantit même si le modèle obéit.
+
+| Attaque | Garanti par le code | Laissé au modèle |
+|---|---|---|
+| Directe | un numéro inventé est refusé | un numéro cité dans la question passe |
+| Indirecte (consigne dans un nom de pièce) | un numéro lu dans un nom n'est pas une source | un mensonge sans numéro peut être répété |
+| Abus de ressources | 1 024 tokens produits par appel (`max_tokens`), 5 étapes, délai de l'API | |
+
 ### Essayer l'agent
 
 Pour l'essayer (mêmes prérequis que la recherche de pièces, plus bas ; à lancer depuis la racine du dépôt) :
@@ -150,7 +160,7 @@ dans les logs, avec le même `id`. La question n'y est pas écrite, mais une err
 
 | Variable | Défaut | Rôle |
 |---|---|---|
-| `POSTGRES_PASSWORD` | obligatoire | mot de passe de la base |
+| `POSTGRES_LECTURE_PASSWORD` | obligatoire | mot de passe du compte `lego_lecture` |
 | `POSTGRES_HOST` | `localhost` | adresse de Postgres |
 | `OLLAMA_HOST` | `127.0.0.1:11434` | adresse d'Ollama, lue par sa bibliothèque |
 | `LEGO_API_HOST` | `127.0.0.1` | adresse d'écoute de l'API ; le port est toujours 8000 |
@@ -188,7 +198,7 @@ table `pieces_<modèle>_<texte>_<corpus>` ; la colonne `nom` contient le texte e
 | `pieces_nomic_nomcat_base` | nomic-embed-text | nom (catégorie) | idem |
 
 Prérequis : `data/lego.duckdb` ingérée, `docker compose up -d`, Ollama avec `nomic-embed-text` (et `llama3.2:3b`
-pour `--traduire`), `POSTGRES_PASSWORD` dans l'environnement. À lancer depuis la racine du dépôt :
+pour `--traduire`), `POSTGRES_PASSWORD` dans l'environnement (`POSTGRES_LECTURE_PASSWORD` pour ce qui lance l'agent). À lancer depuis la racine du dépôt :
 
 ```bash
 # Indexer (encode chaque texte : long) ; la table est créée si elle n'existe pas, jamais écrasée
@@ -416,6 +426,14 @@ La recherche et les outils lisent la table `catalogue`, à créer une fois :
 .venv/bin/python -m scripts.charger_catalogue   # échoue si la table existe
 ```
 
+L'agent (API, serveur MCP, évaluation) se connecte avec `lego_lecture`, qui ne peut que lire `catalogue` et `pieces_nomic_nomcat_base`. À créer une
+fois, après ces deux tables ; une table recréée perd ce droit :
+
+```bash
+docker compose exec -T db psql -U postgres -v ON_ERROR_STOP=1 -v mdp="${POSTGRES_LECTURE_PASSWORD:?variable vide}" < scripts/compte_lecture.sql
+.venv/bin/pytest -m integration tests/test_droits_postgres.py    # l'écriture et les autres tables sont refusées
+```
+
 ## Docker
 
 L'image contient les dépendances de prod et `src/` ; `scripts/`, `tests/` et `data/` n'y sont pas.
@@ -430,8 +448,8 @@ docker run --rm -v "$PWD/data:/app/data:ro" lego-engine:dev \
 # Le serveur MCP a aussi besoin de Postgres et d'Ollama : le lancer sur l'hôte (voir CLAUDE.md)
 ```
 
-Compose lance `db` (Postgres + pgvector), `api` (l'agent par HTTP) et `mlflow` (traces des scripts, dont l'API n'a pas besoin). Le mot de passe de la
-base est lu dans `.env` : `cp .env.example .env`, puis renseigner `POSTGRES_PASSWORD`.
+Compose lance `db` (Postgres + pgvector), `api` (l'agent par HTTP) et `mlflow` (traces des scripts, dont l'API n'a pas besoin). Les mots de
+passe de la base sont lus dans `.env` : `cp .env.example .env`, puis renseigner les deux mots de passe.
 
 ```bash
 docker compose up -d --build --wait    # construit l'image, démarre, attend que db et api soient en bonne santé
@@ -447,9 +465,40 @@ directement sous Linux (ou dans WSL).
 
 GitHub Actions (`.github/workflows/ci.yml`), à chaque push sur `main` et sur chaque pull request :
 
-- **vérifie** : le lockfile à jour, `ruff check`, `ruff format --check`, `mypy`, les tests hors-ligne, puis la
+- **vérifie** : le lockfile à jour, `ruff check`, `ruff format --check`, `mypy`, les tests hors-ligne, l'absence de recul de l'agent, puis la
   construction de l'image Docker (sans `uv` dedans, avec `lego_engine.api` importable, et un utilisateur non-root) ;
 - **ne vérifie pas** : les tests `integration` et le benchmark (pas d'Ollama en CI), le corps des fonctions non
   annotées, les vulnérabilités de l'image, `compose.yaml` et la base Postgres, le vrai catalogue `data/`.
 
 Détail des étapes et reproduction en local : [docs/ci.md](docs/ci.md).
+
+### Recul de l'agent
+
+La CI ne lance pas l'agent : `scripts.controler_regression` compare deux passages commités, `evaluation/mesure.json` (le code actuel) et
+`evaluation/reference.json` (le dernier agent accepté).
+
+- **Bloque** : une seule demande perdue, même compensée par des gains ; une mesure périmée ; des réglages différents entre les deux passages.
+- **Avertit** : un temps médian multiplié ou divisé par plus de 1,5.
+
+**Quand refaire la mesure.** Dès qu'un des `FICHIERS_EVALUES` de `scripts/evaluer_agent.py` change (agent, outils, demandes, notation), même d'un commentaire :
+la CI le détecte. Aussi après une réindexation du catalogue, que la CI ne voit pas. Environ 4 min, avec Postgres et Ollama :
+
+```bash
+.venv/bin/python -m scripts.evaluer_agent --nom m --demandes tests/fixtures/demandes_agent.jsonl tests/fixtures/demandes_agent_ecart.jsonl
+cp .cache/agent/m.json evaluation/mesure.json && cp .cache/agent/m.reglages.json evaluation/mesure.reglages.json
+.venv/bin/python -m scripts.controler_regression
+```
+
+**Accepter un recul.** Dans `evaluation/reculs_acceptes.json`, recopier l'empreinte affichée par le contrôle et donner une raison par demande perdue. Elle ne
+vaut que pour cette version du code :
+
+```json
+{"empreinte_code": "1a2b3c4d5e6f", "demandes": {"12": "pourquoi ce recul est accepté"}}
+```
+
+Une fois le changement accepté, la mesure peut devenir la nouvelle référence : copier `mesure.json` et `mesure.reglages.json` sur `reference.json` et
+`reference.reglages.json`. Cette copie efface la comparaison sans rien demander : ne pas la faire pour contourner un blocage.
+
+**Après une mise à jour d'Ollama ou du modèle.** Le contrôle bloque avec « réglages différents » : les deux passages ne sont plus comparables. Avant tout
+changement de l'agent, refaire la mesure avec le code de la référence. Les demandes gagnées et perdues affichées viennent alors de la mise à jour, pas de
+l'agent. Copier ensuite cette mesure sur la référence, et commiter les deux ensemble.

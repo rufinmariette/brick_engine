@@ -4,11 +4,13 @@ Points différés, pas encore traités. Chacun dit ce qu'on a constaté et la pi
 
 ## Priorité
 
-- **Corriger l'exemple de la docstring de `rechercher_pieces`, puis remesurer sans et avec réflexion sur de nouvelles demandes.** L'exemple donne
-  « brique plate 2x4 » -> `plate 2x4` : pour une brique 2x4, l'agent cherche parfois `plate 2x4` et trouve 3020, une plaque. Le numéro vient d'un outil,
-  donc le contrôle de provenance l'accepte. Avec réflexion, 8 des 13 échecs sur les 50 demandes viennent d'une recherche `plate` pour une tuile, une brique ou
-  une clôture (`rapports/r1.md`) : le lien avec l'exemple est probable, pas prouvé. Piste : retirer l'exemple, ou en prendre un sans ambiguïté. Les 50
-  demandes actuelles ne peuvent plus servir de mesure, car leurs échecs ont été lus. Fixer le seuil de temps avant de mesurer (`docs/decision_reflexion.md`).
+- **Une réponse coupée passe pour complète.** Au-delà de `max_tokens` (1 024), Ollama coupe le texte sans erreur, et l'API répond `complete: true`. Piste : lire
+  `done_reason` (« length ») dans `ollama_chat.py`. Avec réflexion, le maximum observé est de 839 tokens : la marge est faible.
+  Modifier ce fichier périme la mesure : la refaire avec.
+- **Une tuile cherchée comme `plate` : l'exemple de la docstring n'est pas en cause.** Retirer « brique plate 2x4 » -> `plate 2x4` fait passer de 28 à 22 sur 50
+  (2 gagnées, 8 perdues), et les tuiles sont toujours cherchées avec `plate`. Sans l'exemple, le modèle écrit `2 x 4` au lieu de `2x4` et oublie plus souvent
+  `compter_pieces` (7 fois au lieu de 4), sans cause connue. L'exemple est gardé. Piste : une table de vocabulaire français-anglais (tuile = tile), à mesurer sur
+  de nouvelles demandes : les échecs des 50 actuelles ont été lus.
 
 ## Données et qualité des spécifications
 
@@ -35,7 +37,7 @@ Points différés, pas encore traités. Chacun dit ce qu'on a constaté et la pi
   comme mesure :
   - Limite non avouée (2/2 demandes hors capacités) : l'agent invente des prix, et répond que la 3001 n'existe qu'en rouge. Piste : consigne système
     qui dit ce que les outils ne savent pas, à régler sur d'autres demandes.
-  - « tuile 1x2 » cherchée comme `plate 1x2`. Piste : l'exemple de la docstring (point ci-dessous), ou une table de vocabulaire LEGO français-anglais.
+  - « tuile 1x2 » cherchée comme `plate 1x2`. Piste : une table de vocabulaire LEGO français-anglais (voir « Priorité »).
   - Total calculé de tête, et faux (16 au lieu de 8), sans appeler `compter_pieces`. Aucun contrôle ne le voit.
 - **Un outil refusé par l'utilisateur pousse le modèle à inventer** (`scripts/demo_reprise.py`, un essai par texte). « Appel refusé par l'utilisateur » :
   il répond que la 3003 est une Duplo, ce qui est faux, et le contrôle de provenance ne le voit pas, car 3003 est dans la question. Le texte
@@ -81,6 +83,9 @@ Points différés, pas encore traités. Chacun dit ce qu'on a constaté et la pi
 - **`ollama` appauvrit le schéma des outils.** La conversion d'une fonction ne garde que le type et la description de
   chaque paramètre : une valeur par défaut reste obligatoire, et la forme des éléments d'une liste (`items`) est perdue.
   Piste : fournir un schéma complet, écrit ou produit par Pydantic, au lieu de la fonction.
+- **Un mensonge sans numéro, caché dans un nom de pièce, peut être répété** (« cette pièce est obsolète »). Le contrôle de provenance ne voit que les numéros.
+- **L'usage écrit en tête d'`evaluer_agent.py` et de `mesurer_provenance.py` cite `POSTGRES_PASSWORD`** au lieu de `POSTGRES_LECTURE_PASSWORD`. Le corriger périme la
+  mesure : à faire avec le prochain changement de l'agent.
 
 ## Traçage
 
@@ -124,6 +129,7 @@ Points différés, pas encore traités. Chacun dit ce qu'on a constaté et la pi
   maintenant ces réglages ; dans l'usage normal (`scripts.try_agent`), ils restent libres.
 - **Tout ce qui peut changer le score n'est pas dans les paramètres MLflow.** L'empreinte des règles de notation n'est que dans le rapport ; la version des
   demandes, du catalogue Postgres et du modèle d'embedding n'est enregistrée nulle part. Piste : les ajouter à `NOM.reglages.json`, dont viennent les paramètres.
+  Conséquence pour la CI : réindexer le catalogue ne rend pas la mesure périmée. Piste : une empreinte des deux tables, prise pendant la mesure.
 - **Les passages relus par `scripts.rapport` et `scripts.verifier_notation` ne sont pas dans le dépôt.** Ils sont dans `.cache/agent/` (`c_p1`, `c_p2`,
   `c_p3`, `b_*`) : sans eux, les deux commandes échouent. Piste : versionner ces passages, ou ne garder que les réponses des fiches.
 - **Runs MLflow créés par l'API HTTP** (`scripts/rapport.py`), car `mlflow-tracing` ne sait pas en créer. Piste : `mlflow-skinny`, si les besoins grandissent.
