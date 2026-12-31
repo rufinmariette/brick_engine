@@ -1,6 +1,6 @@
 """Évalue l'agent sans et avec réflexion, écrit rapports/NOM.md et enregistre un run MLflow par configuration.
 
-Usage : POSTGRES_PASSWORD=... .venv/bin/python -m scripts.rapport --nom r1 [--reutiliser c_sans c_avec]
+Usage : POSTGRES_LECTURE_PASSWORD=... .venv/bin/python -m scripts.rapport --nom r1 [--reutiliser c_sans c_avec]
 
 Sans --reutiliser, lance les deux passages (environ 10 min) et les nomme NOM_sans et NOM_avec. Avec, relit deux passages
 existants de .cache/agent, sans puis avec réflexion : ni Postgres ni Ollama ne sont nécessaires.

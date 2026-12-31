@@ -98,8 +98,9 @@ def ouvrir_outils() -> Iterator[OutilsCatalogue]:
     encodeur = OllamaEncodeur(MODELE, PREFIXE_DOCUMENT, PREFIXE_REQUETE, DIMENSION)
     with psycopg.connect(
         host=os.environ.get("POSTGRES_HOST", "localhost"),
-        user="postgres",
-        password=os.environ["POSTGRES_PASSWORD"],
+        # Lecture seule, sur les deux tables utiles : scripts/compte_lecture.sql.
+        user="lego_lecture",
+        password=os.environ["POSTGRES_LECTURE_PASSWORD"],
         dbname="postgres",
         # La connexion dure autant que le serveur : sans autocommit, une seule erreur SQL bloquerait tous les appels suivants.
         autocommit=True,

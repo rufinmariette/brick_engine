@@ -1,6 +1,6 @@
 """Pose des questions à l'agent et affiche la conversation, une ligne par message.
 
-Usage : POSTGRES_PASSWORD=... .venv/bin/python -m scripts.try_agent "Donne-moi l'id d'une pièce carrée" "Qu'est-ce que LEGO ?"
+Usage : POSTGRES_LECTURE_PASSWORD=... .venv/bin/python -m scripts.try_agent "Donne-moi l'id d'une pièce carrée" "Qu'est-ce que LEGO ?"
 """
 
 import argparse

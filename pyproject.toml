@@ -26,7 +26,7 @@ lego_engine = ["prompts/*.txt"]
 testpaths = ["tests"]
 # La racine du dépôt est importable : les tests importent `scripts.*` et `tests.fakes`.
 pythonpath = ["."]
-markers = ["integration: appelle le vrai Ollama, exclu par défaut (pytest -m integration pour les lancer)"]
+markers = ["integration: appelle le vrai Ollama ou la vraie base Postgres, exclu par défaut (pytest -m integration pour les lancer)"]
 # Un -m donné en ligne de commande remplace celui-ci.
 addopts = "-m 'not integration'"
 

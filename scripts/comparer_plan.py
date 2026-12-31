@@ -1,11 +1,10 @@
 """Compare l'agent sans plan et avec un plan écrit d'avance, sur tests/fixtures/demandes_plan.jsonl.
 
-Usage : POSTGRES_PASSWORD=... .venv/bin/python -m scripts.comparer_plan
+Usage : POSTGRES_LECTURE_PASSWORD=... .venv/bin/python -m scripts.comparer_plan
 """
 
 import argparse
 import json
-import os
 import re
 import statistics
 import time
@@ -13,15 +12,10 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-import psycopg
-from pgvector.psycopg import register_vector
-
 from lego_engine.agent import AgentArreteError, EtapesEpuiseesError, run_agent
 from lego_engine.llm import Message, ModeleChat
 from lego_engine.ollama_chat import OllamaChat
-from lego_engine.ollama_encodeur import OllamaEncodeur
-from lego_engine.outils import OutilsCatalogue
-from lego_engine.recherche import DIMENSION, MODELE, PREFIXE_DOCUMENT, PREFIXE_REQUETE
+from lego_engine.server import ouvrir_outils
 from scripts.try_agent import formater_message
 
 DEMANDES = Path("tests/fixtures/demandes_plan.jsonl")
@@ -66,15 +60,7 @@ def main() -> None:
         json.loads(ligne) for ligne in DEMANDES.read_text(encoding="utf-8").splitlines()
     ]
     modele = OllamaChat()
-    encodeur = OllamaEncodeur(MODELE, PREFIXE_DOCUMENT, PREFIXE_REQUETE, DIMENSION)
-    with psycopg.connect(
-        host=os.environ.get("POSTGRES_HOST", "localhost"),
-        user="postgres",
-        password=os.environ["POSTGRES_PASSWORD"],
-        dbname="postgres",
-    ) as conn:
-        register_vector(conn)
-        catalogue = OutilsCatalogue(encodeur, conn)
+    with ouvrir_outils() as catalogue:
         outils: dict[str, Callable[..., Any]] = {
             "rechercher_pieces": catalogue.rechercher_pieces,
             "compter_pieces": catalogue.compter_pieces,
@@ -82,7 +68,7 @@ def main() -> None:
         }
         # Non mesuré : charge les deux modèles en mémoire.
         modele.repondre([{"role": "user", "content": "ok"}], temperature=0)
-        encodeur.encoder_requete("brick")
+        catalogue.rechercher_pieces("brick")
 
         resultats: dict[bool, list[tuple[bool, int, float]]] = {False: [], True: []}
         for passage in range(args.passages):

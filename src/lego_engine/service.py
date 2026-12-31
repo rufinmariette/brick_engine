@@ -97,8 +97,9 @@ def creer_pool(taille: int) -> ConnectionPool:
     return ConnectionPool(
         kwargs={
             "host": os.environ.get("POSTGRES_HOST", "localhost"),
-            "user": "postgres",
-            "password": os.environ["POSTGRES_PASSWORD"],
+            # Lecture seule, sur les deux tables utiles : scripts/compte_lecture.sql.
+            "user": "lego_lecture",
+            "password": os.environ["POSTGRES_LECTURE_PASSWORD"],
             "dbname": "postgres",
             "autocommit": True,
         },

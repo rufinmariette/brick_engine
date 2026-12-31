@@ -1,6 +1,6 @@
 """API HTTP de l'agent. Les routes traduisent du HTTP vers ServiceAgent et retour, sans logique métier.
 
-Lancer : POSTGRES_PASSWORD=... .venv/bin/python -m lego_engine.api
+Lancer : POSTGRES_LECTURE_PASSWORD=... .venv/bin/python -m lego_engine.api
 """
 
 import logging

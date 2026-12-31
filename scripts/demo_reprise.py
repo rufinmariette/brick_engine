@@ -1,6 +1,6 @@
 """Démonstration : interrompre l'agent avant un outil, sauvegarder son état, et le reprendre dans un autre processus.
 
-Usage : POSTGRES_PASSWORD=... .venv/bin/python -m scripts.demo_reprise poser "Les pièces 3001 et 3003 sont-elles de la même gamme ?"
+Usage : POSTGRES_LECTURE_PASSWORD=... .venv/bin/python -m scripts.demo_reprise poser "Les pièces 3001 et 3003 sont-elles de la même gamme ?"
         puis : ... -m scripts.demo_reprise valider   (ou refuser)
 
 L'état est dans .cache/demo_reprise.sqlite. `poser` efface la conversation précédente.
